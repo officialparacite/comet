@@ -344,12 +344,7 @@ pub fn parse_tab_suggestions(raw: &[u8]) -> Vec<String> {
 
 #[cfg(target_os = "linux")]
 fn shell_runtime_dir() -> std::path::PathBuf {
-    let sock = crate::paths::Paths::from_env().sock();
-    std::env::var_os("XDG_RUNTIME_DIR")
-        .filter(|v| !v.is_empty())
-        .map(|v| std::path::PathBuf::from(v).join("comet-shell"))
-        .or_else(|| sock.parent().map(|p| p.join("shell")))
-        .unwrap_or_else(|| std::path::PathBuf::from(format!("/tmp/comet-shell-{}", crate::paths::current_uid())))
+    crate::blocks::shell_runtime_dir()
 }
 
 #[cfg(target_os = "linux")]

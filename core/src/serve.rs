@@ -880,7 +880,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     };
     s.settings_stamp = stamp(&s.paths.settings());
     s.always_stamp = stamp(&s.paths.always());
-    sweep_stale_shell_tmp(&std::collections::HashSet::new(), &s.paths.state, Duration::from_secs(5), true);
+    sweep_stale_shell_tmp(&std::collections::HashSet::new(), Duration::from_secs(5), true);
     s.restore_open();
     let result = s.run(rx, asked);
     s.stop();
@@ -915,15 +915,11 @@ impl Drop for IoWorkerGuard {
 
 fn sweep_stale_shell_tmp(
     live_spools: &std::collections::HashSet<std::path::PathBuf>,
-    state_dir: &Path,
     min_age: Duration,
     startup: bool,
 ) {
-    let base_dir = std::env::var_os("XDG_RUNTIME_DIR")
-        .filter(|v| !v.is_empty())
-        .map(|v| std::path::PathBuf::from(v).join("comet-shell"))
-        .unwrap_or_else(|| state_dir.join("shell"));
-    let spool_dir = base_dir.join("spool");
+    let base_dir = crate::blocks::shell_runtime_dir();
+    let spool_dir = crate::blocks::shell_spool_dir();
     let now_sys = std::time::SystemTime::now();
     let age_of = |e: &std::fs::DirEntry| -> Option<Duration> {
         let m = e.metadata().ok()?.modified().ok()?;
@@ -1689,6 +1685,9 @@ impl Server {
             }
             Request::ClearBlocks { terminal } => {
                 self.blocks.clear(&terminal, crate::time::ms(now_ns()));
+                if let Ok(mut g) = self.spool_index.lock() {
+                    *g = None;
+                }
                 let _ = reply.send(json!({"comet": 1, "kind": "ack"}).to_string());
                 self.answer_blocks(now);
             }
@@ -1705,10 +1704,7 @@ impl Server {
                     Some((header, source, running)) => {
                         self.temp_seq = self.temp_seq.wrapping_add(1);
                         let seq = self.temp_seq;
-                        let dir = std::env::var_os("XDG_RUNTIME_DIR")
-                            .filter(|v| !v.is_empty())
-                            .map(|v| std::path::PathBuf::from(v).join("comet-shell"))
-                            .unwrap_or_else(|| self.paths.state.join("shell"));
+                        let dir = crate::blocks::shell_runtime_dir();
                         std::thread::spawn(move || {
                             let _guard = io_guard;
                             use std::io::Write;
@@ -1774,10 +1770,7 @@ impl Server {
                         self.temp_seq = self.temp_seq.wrapping_add(1);
                         let seq = self.temp_seq;
                         let ms = crate::time::ms(now_ns());
-                        let dir = std::env::var_os("XDG_RUNTIME_DIR")
-                            .filter(|v| !v.is_empty())
-                            .map(|v| std::path::PathBuf::from(v).join("comet-shell").join("spool"))
-                            .unwrap_or_else(|| self.paths.state.join("shell"));
+                        let dir = crate::blocks::shell_spool_dir();
                         std::thread::spawn(move || {
                             let _guard = io_guard;
                             let _ = std::fs::create_dir_all(&dir);
@@ -1880,6 +1873,9 @@ impl Server {
             Request::BlockPipeClear { terminal, id, all } => {
                 match self.blocks.drop_pipe_stage(&terminal, id, all, crate::time::ms(now_ns())) {
                     Some((stage, total)) => {
+                        if let Ok(mut g) = self.spool_index.lock() {
+                            *g = None;
+                        }
                         let _ = reply.send(json!({"comet": 1, "kind": "pipe_stage", "stage": stage, "total": total}).to_string());
                         self.answer_blocks(now);
                     }
@@ -1898,10 +1894,7 @@ impl Server {
                         self.temp_seq = self.temp_seq.wrapping_add(1);
                         let seq = self.temp_seq;
                         let ms = crate::time::ms(now_ns());
-                        let dir = std::env::var_os("XDG_RUNTIME_DIR")
-                            .filter(|v| !v.is_empty())
-                            .map(|v| std::path::PathBuf::from(v).join("comet-shell").join("spool"))
-                            .unwrap_or_else(|| self.paths.state.join("shell"));
+                        let dir = crate::blocks::shell_spool_dir();
                         std::thread::spawn(move || {
                             let _guard = io_guard;
                             use std::io::Read;
@@ -1979,7 +1972,7 @@ impl Server {
                         let spool_cache = Arc::clone(&self.spool_index);
                         std::thread::spawn(move || {
                             let _guard = io_guard;
-                            use std::io::{BufReader, Seek, SeekFrom};
+                            use std::io::{BufReader, Read, Seek, SeekFrom};
                             let (lines, actual_offset, total, truncated) = match source {
                                 crate::blocks::PipeSource::SpoolFile(p) => {
                                     match std::fs::File::open(&p) {
@@ -1996,7 +1989,7 @@ impl Server {
                                             let idx = match cached_idx {
                                                 Some(i) => i,
                                                 None => {
-                                                    let built = crate::ansi::build_line_index(BufReader::with_capacity(64 * 1024, &f))
+                                                    let built = crate::ansi::build_line_index(BufReader::with_capacity(64 * 1024, (&f).take(flen)))
                                                         .unwrap_or(crate::ansi::SpoolLineIndex {
                                                             total_lines: 0,
                                                             checkpoints: Vec::new(),
@@ -2024,8 +2017,9 @@ impl Server {
                                                     style: crate::ansi::Style::default(),
                                                 });
                                             let _ = f.seek(SeekFrom::Start(cp.byte_offset));
+                                            let rem = flen.saturating_sub(cp.byte_offset);
                                             let (lines, _) = crate::ansi::parse_ansi_slice_from_checkpoint(
-                                                BufReader::with_capacity(64 * 1024, f),
+                                                BufReader::with_capacity(64 * 1024, f.take(rem)),
                                                 cp.line,
                                                 cp.style,
                                                 act_off,
@@ -2339,7 +2333,7 @@ impl Server {
             if now.duration_since(self.last_tmp_sweep) >= Duration::from_secs(60) {
                 self.last_tmp_sweep = now;
                 let live_spools = self.blocks.active_spool_paths();
-                sweep_stale_shell_tmp(&live_spools, &self.paths.state, Duration::from_secs(60), false);
+                sweep_stale_shell_tmp(&live_spools, Duration::from_secs(60), false);
             }
         }
     }

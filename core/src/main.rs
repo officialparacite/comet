@@ -482,10 +482,7 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
         spool_bytes: 0,
     }));
 
-    let spool_dir = std::env::var_os("XDG_RUNTIME_DIR")
-        .filter(|v| !v.is_empty())
-        .map(|v| std::path::PathBuf::from(v).join("comet-shell").join("spool"))
-        .unwrap_or_else(|| std::env::temp_dir().join("comet-shell-spool"));
+    let spool_dir = comet_core::blocks::shell_spool_dir();
     let _ = std::fs::create_dir_all(&spool_dir);
     #[cfg(unix)]
     {
@@ -850,11 +847,19 @@ fn block_copy_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let line_set: Option<BTreeSet<usize>> = if let Some(ls) = lines_opt.as_deref() {
         let mut set = BTreeSet::new();
         for tok in ls.split(',') {
-            if let Ok(n) = tok.trim().parse::<usize>() {
-                set.insert(n);
+            let t = tok.trim();
+            if t.is_empty() {
+                continue;
             }
+            let n = t
+                .parse::<usize>()
+                .map_err(|_| Error::new(Code::BadArgs, "--lines must be comma-separated non-negative integers").help(usage))?;
+            set.insert(n);
         }
-        if set.is_empty() { None } else { Some(set) }
+        if set.is_empty() {
+            return Err(Error::new(Code::BadArgs, "--lines must specify at least one line index").help(usage));
+        }
+        Some(set)
     } else {
         None
     };
@@ -899,7 +904,7 @@ fn block_copy_cmd(args: &[String], json_errors: bool) -> Result<()> {
         let mut picked: usize = 0;
         let mut truncated = false;
 
-        loop {
+        'read: loop {
             line_buf.clear();
             let n = reader.read_until(b'\n', &mut line_buf).unwrap_or(0);
             if n == 0 {
@@ -920,7 +925,7 @@ fn block_copy_cmd(args: &[String], json_errors: bool) -> Result<()> {
                                 out.push(b'\n');
                             } else {
                                 truncated = true;
-                                break;
+                                break 'read;
                             }
                         }
                         picked += 1;
@@ -939,12 +944,12 @@ fn block_copy_cmd(args: &[String], json_errors: bool) -> Result<()> {
                     picked += 1;
                 } else {
                     truncated = true;
-                    break;
+                    break 'read;
                 }
             }
             cur_idx = cur_idx.saturating_add(1);
             if cur_idx > max_want {
-                break;
+                break 'read;
             }
         }
         (out, truncated, picked)
@@ -1195,10 +1200,7 @@ fn block_edit_push_cmd(args: &[String], json_errors: bool) -> Result<()> {
         return print_answer(&json!({"comet": 1, "kind": "block_edit", "changed": false}).to_string(), json_errors);
     }
 
-    let spool_dir = std::env::var_os("XDG_RUNTIME_DIR")
-        .filter(|v| !v.is_empty())
-        .map(|v| std::path::PathBuf::from(v).join("comet-shell").join("spool"))
-        .unwrap_or_else(|| std::env::temp_dir().join("comet-shell-spool"));
+    let spool_dir = comet_core::blocks::shell_spool_dir();
     let _ = std::fs::create_dir_all(&spool_dir);
     #[cfg(unix)]
     {

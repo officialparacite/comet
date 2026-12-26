@@ -220,31 +220,25 @@ pub fn strip_ansi_stream<R: std::io::Read, W: std::io::Write>(
         }
         for &b in &chunk[..n] {
             match state {
-                State::Ground => match b {
-                    0x1b => state = State::Esc,
-                    b'\r' => pending_cr = true,
-                    b'\n' => {
-                        writer.write_all(&cur)?;
-                        writer.write_all(b"\n")?;
+                State::Ground => {
+                    if pending_cr && b != b'\n' && b != b'\r' {
                         cur.clear();
                         pending_cr = false;
                     }
-                    b'\t' => {
-                        if pending_cr {
+                    match b {
+                        0x1b => state = State::Esc,
+                        b'\r' => pending_cr = true,
+                        b'\n' => {
+                            writer.write_all(&cur)?;
+                            writer.write_all(b"\n")?;
                             cur.clear();
                             pending_cr = false;
                         }
-                        cur.push(b'\t');
+                        b'\t' => cur.push(b'\t'),
+                        b if b < 0x20 || b == 0x7f => {}
+                        b => cur.push(b),
                     }
-                    b if b < 0x20 || b == 0x7f => {}
-                    b => {
-                        if pending_cr {
-                            cur.clear();
-                            pending_cr = false;
-                        }
-                        cur.push(b);
-                    }
-                },
+                }
                 State::Esc => match b {
                     b'[' => {
                         state = State::Csi;
@@ -383,8 +377,11 @@ pub fn parse_ansi_counted(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, boo
                 None => {}
             },
             '\r' => {
-                if chars.peek() == Some(&'\n') {
-                    // CRLF handled by '\n'
+                while chars.peek() == Some(&'\r') {
+                    chars.next();
+                }
+                if matches!(chars.peek(), None | Some('\n')) {
+                    // CRLF / PTY ONLCR (\r\r\n) or trailing CR handled without erasing line
                     continue;
                 }
                 // Progress-bar style overwrite: clear current line
@@ -466,7 +463,7 @@ pub fn build_line_index<R: std::io::Read>(mut reader: R) -> std::io::Result<Spoo
             byte_pos += 1;
             match st {
                 St::Ground => {
-                    if pending_cr && b != b'\n' {
+                    if pending_cr && b != b'\n' && b != b'\r' {
                         line_has_visible = false;
                         pending_cr = false;
                     }
@@ -663,61 +660,59 @@ pub fn parse_ansi_slice_from_checkpoint<R: std::io::Read>(
             };
             for ch in chunk_str.chars() {
                 match st {
-                    St::Ground => match ch {
-                        '\x1b' => st = St::Esc,
-                        '\r' => pending_cr = true,
-                        '\n' => {
-                            let spans = std::mem::take(&mut cur);
-                            emit_line(line_has_visible, spans, &mut total_lines, &mut pending_empty, &mut out);
+                    St::Ground => {
+                        if pending_cr && ch != '\n' && ch != '\r' {
+                            cur.clear();
                             cur_len = 0;
                             line_has_visible = false;
                             pending_cr = false;
-                            if let Some(kt) = known_total {
-                                if total_lines >= end {
-                                    stopped_early = true;
-                                    break 'read_loop;
-                                }
-                                if total_lines.saturating_add(pending_empty) >= end
-                                    && total_lines.saturating_add(pending_empty) <= kt
-                                {
-                                    let lo = total_lines.max(offset);
-                                    let hi = end.min(total_lines.saturating_add(pending_empty));
-                                    for _ in lo..hi {
-                                        out.push(StyledLine { spans: Vec::new() });
+                        }
+                        match ch {
+                            '\x1b' => st = St::Esc,
+                            '\r' => pending_cr = true,
+                            '\n' => {
+                                let spans = std::mem::take(&mut cur);
+                                emit_line(line_has_visible, spans, &mut total_lines, &mut pending_empty, &mut out);
+                                cur_len = 0;
+                                line_has_visible = false;
+                                pending_cr = false;
+                                if let Some(kt) = known_total {
+                                    if total_lines >= end {
+                                        stopped_early = true;
+                                        break 'read_loop;
                                     }
-                                    stopped_early = true;
-                                    break 'read_loop;
+                                    if total_lines.saturating_add(pending_empty) >= end
+                                        && total_lines.saturating_add(pending_empty) < kt
+                                    {
+                                        let lo = total_lines.max(offset);
+                                        let hi = end.min(total_lines.saturating_add(pending_empty));
+                                        for _ in lo..hi {
+                                            out.push(StyledLine { spans: Vec::new() });
+                                        }
+                                        stopped_early = true;
+                                        break 'read_loop;
+                                    }
+                                }
+                            }
+                            '\t' => {
+                                line_has_visible = true;
+                                let idx = total_lines.saturating_add(pending_empty);
+                                if idx >= offset && idx < end {
+                                    for _ in 0..4 {
+                                        push_char(&mut cur, &mut cur_len, &style, ' ');
+                                    }
+                                }
+                            }
+                            c if c.is_control() => {}
+                            c => {
+                                line_has_visible = true;
+                                let idx = total_lines.saturating_add(pending_empty);
+                                if idx >= offset && idx < end {
+                                    push_char(&mut cur, &mut cur_len, &style, c);
                                 }
                             }
                         }
-                        '\t' => {
-                            if pending_cr {
-                                cur.clear();
-                                cur_len = 0;
-                                pending_cr = false;
-                            }
-                            line_has_visible = true;
-                            let idx = total_lines.saturating_add(pending_empty);
-                            if idx >= offset && idx < end {
-                                for _ in 0..4 {
-                                    push_char(&mut cur, &mut cur_len, &style, ' ');
-                                }
-                            }
-                        }
-                        c if c.is_control() => {}
-                        c => {
-                            if pending_cr {
-                                cur.clear();
-                                cur_len = 0;
-                                pending_cr = false;
-                            }
-                            line_has_visible = true;
-                            let idx = total_lines.saturating_add(pending_empty);
-                            if idx >= offset && idx < end {
-                                push_char(&mut cur, &mut cur_len, &style, c);
-                            }
-                        }
-                    },
+                    }
                     St::Esc => match ch {
                         '[' => {
                             st = St::Csi;
@@ -998,6 +993,43 @@ mod tests {
             let exp = if off >= all.len() { &[][..] } else { &all[off..end] };
             assert_eq!(win.as_slice(), exp, "checkpoint slice mismatch at off={off}");
         }
+    }
+
+    #[test]
+    fn carriage_return_before_escape_matches_across_all_parsers() {
+        use std::io::Cursor;
+        // Progress-bar style lines + PTY ONLCR (`\r\r\n`): `\r\x1b[K\n` clears the line,
+        // `\r\x1b[0m\n` clears, `\r\x1b[32mnew\x1b[0m\n` overwrites with colored text, and
+        // `first\r\r\n` preserves CRLF translated through a Linux PTY.
+        let raw = b"first\r\r\n50%\r\x1b[K\r\nold\r\x1b[32mnew\x1b[0m\r\n10%\r\x1b[0m\r\nlast\r\n99%\r\x1b[K\r\n";
+        let (all, _, total) = parse_ansi_counted(raw, 100);
+        let idx = build_line_index(Cursor::new(raw)).unwrap();
+        let (win, wt) = parse_ansi_window(raw, 0, 100);
+        let (sliced, st) = parse_ansi_slice_from_checkpoint(
+            Cursor::new(raw),
+            0,
+            Style::default(),
+            0,
+            100,
+            Some(idx.total_lines),
+        )
+        .unwrap();
+        assert_eq!(total, 5);
+        assert_eq!(idx.total_lines, total);
+        assert_eq!(wt, total);
+        assert_eq!(st, total);
+        assert_eq!(win, all);
+        assert_eq!(sliced, all);
+
+        let stripped = String::from_utf8(strip_ansi_unbounded(raw)).unwrap();
+        let stripped_lines: Vec<&str> = stripped.lines().collect();
+        // Trailing blank from `99%\r\x1b[K\n` is an empty line in stripped output; first 5 match `all`
+        assert_eq!(stripped_lines[0], "first");
+        assert_eq!(stripped_lines[1], "");
+        assert_eq!(stripped_lines[2], "new");
+        assert_eq!(stripped_lines[3], "");
+        assert_eq!(stripped_lines[4], "last");
+        assert_eq!(stripped_lines.get(5).copied(), Some(""));
     }
 
     #[test]

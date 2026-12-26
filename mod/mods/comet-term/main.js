@@ -59,6 +59,7 @@ const HIST_MAX_ROWS = 8;
 const MAX_PROMPT_LINES = 8;
 const WINDOW_SIZE = 400;
 const WINDOW_PREFETCH = 80;
+const MAX_LINE_WINDOWS = 4;
 const CLASSIC_MAP_KEY = "comet.term.classic";
 const COMET_TERM_BAR = "comet.term.bar";
 const COMET_TERM_ACTIVE = "comet.term.active";
@@ -614,9 +615,12 @@ export default class CometTerm extends View {
     this.blockDiff = {};
     this.diffGen = {};
     this.expandedBlockId = null;
-    this.lineWindow = null;
-    this.lineWindowReq = null;
-    this.lineWindowGen = 0;
+    this.lineWindows = new Map();
+    this.lineWindowReqs = {};
+    this.lineWindowGen = {};
+    this.lineWindowErr = {};
+    this.lineWindowSeq = 0;
+    this.pendingEnsureLine = null;
     this.pendingFocusBlock = null;
     this.blockVisual = null;
     this.filterEdit = null;
@@ -781,9 +785,8 @@ export default class CometTerm extends View {
     this.blockDiff = {};
     this.diffGen = {};
     this.expandedBlockId = null;
-    this.lineWindow = null;
-    this.lineWindowReq = null;
-    this.lineWindowGen++;
+    this.clearAllLineWindows();
+    this.pendingEnsureLine = null;
     this.pendingFocusBlock = null;
     this.blockVisual = null;
     this.filterEdit = null;
@@ -873,9 +876,8 @@ export default class CometTerm extends View {
     this.filesOpen = false;
     this.focusedBlockId = null;
     this.expandedBlockId = null;
-    this.lineWindow = null;
-    this.lineWindowReq = null;
-    this.lineWindowGen++;
+    this.clearAllLineWindows();
+    this.pendingEnsureLine = null;
     this.blockCursor = {};
     this.blockMarks = {};
     this.blockFilter = {};
@@ -1275,9 +1277,20 @@ export default class CometTerm extends View {
     for (const k of Object.keys(this.diffGen)) {
       if (!liveIds.has(k)) delete this.diffGen[k];
     }
-    if (this.lineWindow && !liveIds.has(String(this.lineWindow.bid))) {
-      this.lineWindow = null;
-      this.lineWindowReq = null;
+    for (const k of Array.from(this.lineWindows.keys())) {
+      if (!liveIds.has(String(k))) this.dropLineWindow(k);
+    }
+    for (const k of Object.keys(this.lineWindowReqs)) {
+      if (!liveIds.has(k)) delete this.lineWindowReqs[k];
+    }
+    for (const k of Object.keys(this.lineWindowGen)) {
+      if (!liveIds.has(k)) delete this.lineWindowGen[k];
+    }
+    for (const k of Object.keys(this.lineWindowErr)) {
+      if (!liveIds.has(k)) delete this.lineWindowErr[k];
+    }
+    if (this.pendingEnsureLine != null && !liveIds.has(String(this.pendingEnsureLine))) {
+      this.pendingEnsureLine = null;
     }
     if (this.expandedBlockId != null && !liveIds.has(String(this.expandedBlockId))) {
       this.expandedBlockId = null;
@@ -1310,24 +1323,21 @@ export default class CometTerm extends View {
       this.syncHintBar();
     }
 
-    // Keep cached sliding window, remote filters, and active diffs synced with stage changes
+    // Keep cached sliding windows, remote filters, and active diffs synced with stage changes
     for (const b of (next.blocks ?? [])) {
       const st = Number(b.pipe_stage || 0);
-      if (this.lineWindow && this.lineWindow.bid === b.id) {
-        if (this.lineWindow.stage !== st) {
-          this.lineWindow = null;
-          this.lineWindowReq = null;
-          this.lineWindowGen++;
+      const win = this.lineWindows.get(b.id);
+      if (win) {
+        if (win.stage !== st || !isBlockTruncated(b)) {
+          this.dropLineWindow(b.id);
         } else {
-          const bytesChanged = (b.total_bytes || 0) !== (this.lineWindow.totalBytes || 0);
-          const justFinished = Boolean(this.lineWindow.running && !b.running);
-          if ((bytesChanged || justFinished) && (justFinished || !b.running || Date.now() - (this.lineWindow.fetchedAt || 0) >= 400)) {
-            const off = this.lineWindow.offset;
-            this.lineWindow = null;
-            this.lineWindowReq = null;
-            if (this.focusedBlockId === b.id && isBlockTruncated(b)) {
-              this.fetchLineWindow(b, off, WINDOW_SIZE, cx);
-            }
+          const bytesChanged = (b.total_bytes || 0) !== (win.totalBytes || 0);
+          const justFinished = Boolean(win.running && !b.running);
+          if ((bytesChanged || justFinished) && (justFinished || !b.running || Date.now() - (win.fetchedAt || 0) >= 400)) {
+            // Keep existing window visible while refreshing (avoids "..." flicker during streaming)
+            win.fetchedAt = Date.now();
+            win.running = Boolean(b.running);
+            this.fetchLineWindow(b, win.offset, win.limit || WINDOW_SIZE, cx);
           }
         }
       }
@@ -2529,9 +2539,8 @@ export default class CometTerm extends View {
         this.blockDiff = {};
         this.diffGen = {};
         this.expandedBlockId = null;
-        this.lineWindow = null;
-        this.lineWindowReq = null;
-        this.lineWindowGen++;
+        this.clearAllLineWindows();
+        this.pendingEnsureLine = null;
         this.blockVisual = null;
         this.filterEdit = null;
         this.pipeEdit = null;
@@ -2577,8 +2586,11 @@ export default class CometTerm extends View {
     const raw = b.body?.lines ?? [];
     if (isBlockTruncated(b)) {
       const st = Number(b.pipe_stage || 0);
-      const win = (this.lineWindow && this.lineWindow.bid === b.id && this.lineWindow.stage === st) ? this.lineWindow : null;
-      const total = Math.max(win?.total || 0, b.total_lines || 0, raw.length);
+      const rawWin = this.lineWindows.get(b.id) ?? null;
+      const win = (rawWin && rawWin.stage === st) ? rawWin : null;
+      // Trust Rust's exact parsed total once loaded (b.total_lines counts raw '\n' bytes,
+      // which can exceed parsed lines on trailing blanks, '\r' clears, or >64 MiB spools).
+      const total = win ? Math.max(win.total, raw.length) : Math.max(b.total_lines || 0, raw.length);
       const tailStart = Math.max(0, total - raw.length);
       return {
         lines: raw,
@@ -2765,7 +2777,57 @@ export default class CometTerm extends View {
     });
   }
 
-  ensureWindowFor(b, viewFirst, viewLast, cx) {
+  dropLineWindow(bid) {
+    this.lineWindows.delete(bid);
+    delete this.lineWindowReqs[bid];
+    delete this.lineWindowErr[bid];
+    delete this.lineWindowGen[bid];
+  }
+
+  clearAllLineWindows() {
+    this.lineWindows.clear();
+    this.lineWindowReqs = {};
+    this.lineWindowErr = {};
+    this.lineWindowGen = {};
+  }
+
+  putLineWindow(bid, entry) {
+    this.lineWindows.delete(bid);
+    this.lineWindows.set(bid, entry);
+    while (this.lineWindows.size > MAX_LINE_WINDOWS) {
+      let victim = null;
+      for (const k of this.lineWindows.keys()) {
+        if (k !== bid && k !== this.focusedBlockId) {
+          victim = k;
+          break;
+        }
+      }
+      if (victim === null) victim = this.lineWindows.keys().next().value;
+      if (victim === undefined || victim === bid) break;
+      this.lineWindows.delete(victim);
+    }
+  }
+
+  trimExpandedCaches(bid, b = null) {
+    if (bid == null) return;
+    const blk = b ?? this.blockById(bid);
+    const st = Number(blk?.pipe_stage || 0);
+    const bd = this.blockDiff[bid];
+    if (bd?.active && (bd.lines?.length || 0) > 1000) {
+      bd.lines = bd.lines.slice(0, 1000);
+      bd.limit = 1000;
+      bd.truncated = true;
+    }
+    const pat = this.blockFilter[bid] || "";
+    const rf = this.remoteFilter[bid];
+    if (rf && (rf.lines?.length || 0) > 1000) {
+      rf.lines = rf.lines.slice(-1000);
+      rf.truncated = true;
+      rf.key = `${st}:1000:${pat}`;
+    }
+  }
+
+  ensureWindowFor(b, viewFirst, viewLast, cx, isFocused = false) {
     if (!b || !isBlockTruncated(b) || !cx?.spawn) return;
     if (this.blockDiff[b.id]?.active) return;
     const pat = (this.filterEdit && this.filterEdit.blockId === b.id)
@@ -2774,20 +2836,32 @@ export default class CometTerm extends View {
     if (pat) return;
     const tailLen = b.body?.lines?.length || 0;
     const st = Number(b.pipe_stage || 0);
-    const win = (this.lineWindow && this.lineWindow.bid === b.id && this.lineWindow.stage === st) ? this.lineWindow : null;
-    const total = Math.max(win?.total || 0, b.total_lines || 0, tailLen);
+    const rawWin = this.lineWindows.get(b.id) ?? null;
+    const win = (rawWin && rawWin.stage === st) ? rawWin : null;
+    const total = win ? Math.max(win.total, tailLen) : Math.max(b.total_lines || 0, tailLen);
     const tailStart = Math.max(0, total - tailLen);
     if (tailStart <= 0 || viewFirst >= tailStart) return;
+    // Prevent eviction ping-pong if >MAX_LINE_WINDOWS scrolled cards are ever visible at once
+    if (!isFocused && !win && this.lineWindows.size >= MAX_LINE_WINDOWS) return;
+    const err = this.lineWindowErr[b.id];
+    if (err && Date.now() < err.until) return;
     const visHi = Math.min(tailStart, Math.max(viewFirst + 1, viewLast));
-    const needLo = Math.max(0, viewFirst - WINDOW_PREFETCH);
-    const needHi = Math.min(tailStart, visHi + WINDOW_PREFETCH);
-    if (win && win.offset <= needLo && (win.offset + win.lines.length) >= needHi) return;
-    const req = this.lineWindowReq;
-    if (req && req.bid === b.id && req.stage === st && req.offset <= viewFirst && (req.offset + req.limit) >= visHi) return;
+    const visSpan = visHi - viewFirst;
+    const fetchLim = Math.max(WINDOW_SIZE, Math.min(2000, visSpan + 2 * WINDOW_PREFETCH));
+    const prefetch = Math.min(WINDOW_PREFETCH, Math.max(0, Math.floor((fetchLim - visSpan) / 2)));
+    const needLo = Math.max(0, viewFirst - prefetch);
+    const needHi = Math.min(tailStart, needLo + fetchLim, visHi + prefetch);
+    if (win) {
+      const winEnd = win.offset + win.lines.length;
+      const hitEof = winEnd >= win.total;
+      if (win.offset <= needLo && (winEnd >= needHi || hitEof)) return;
+    }
+    const req = this.lineWindowReqs[b.id];
+    if (req && req.stage === st && req.offset <= viewFirst && (req.offset + req.limit) >= Math.min(visHi, viewFirst + req.limit)) return;
     const mid = Math.floor((viewFirst + visHi) / 2);
-    const maxOff = Math.max(0, total - WINDOW_SIZE);
-    const wantOff = Math.max(0, Math.min(maxOff, mid - Math.floor(WINDOW_SIZE / 2)));
-    this.fetchLineWindow(b, wantOff, WINDOW_SIZE, cx);
+    const maxOff = Math.max(0, total - fetchLim);
+    const wantOff = Math.max(0, Math.min(maxOff, mid - Math.floor(fetchLim / 2)));
+    this.fetchLineWindow(b, wantOff, fetchLim, cx);
   }
 
   fetchLineWindow(b, offset, limit, cx) {
@@ -2798,8 +2872,19 @@ export default class CometTerm extends View {
     const st = Number(b.pipe_stage || 0);
     const reqBytes = b.total_bytes || 0;
     const reqRunning = Boolean(b.running);
-    const gen = ++this.lineWindowGen;
-    this.lineWindowReq = { bid, stage: st, offset, limit, gen };
+    const gen = (this.lineWindowGen[bid] = ++this.lineWindowSeq);
+    this.lineWindowReqs[bid] = { stage: st, offset, limit, gen };
+    const scheduleRetry = c => {
+      const prev = this.lineWindowErr[bid];
+      const tries = (prev?.tries || 0) + 1;
+      const backoff = Math.min(2000, 180 * tries);
+      this.lineWindowErr[bid] = { tries, until: Date.now() + backoff };
+      if (tries <= 3) {
+        c.timer.after(backoff + 25, c2 => {
+          if (this.alive) c2.notify();
+        });
+      }
+    };
     cx.spawn(async c => {
       try {
         const res = await exec(
@@ -2807,26 +2892,32 @@ export default class CometTerm extends View {
           ["block-lines", "--terminal", tid, "--id", String(bid), "--offset", String(offset), "--limit", String(limit)],
           { timeout: 10000 },
         );
-        if (!this.alive || gen !== this.lineWindowGen) return;
-        this.lineWindowReq = null;
+        if (!this.alive || gen !== this.lineWindowGen[bid]) return;
+        delete this.lineWindowReqs[bid];
         const parsed = res?.stdout?.trim() ? JSON.parse(res.stdout.trim()) : null;
         if (res?.code === 0 && parsed?.kind === "block_lines") {
           const curBlock = this.blockById(bid);
           if (!curBlock || Number(curBlock.pipe_stage || 0) !== st) return;
-          this.lineWindow = {
+          delete this.lineWindowErr[bid];
+          this.putLineWindow(bid, {
             bid,
             stage: st,
             totalBytes: reqBytes,
             running: reqRunning,
             fetchedAt: Date.now(),
             offset: parsed.offset ?? offset,
+            limit,
             lines: parsed.lines ?? [],
             total: parsed.total ?? (parsed.lines?.length || 0),
-          };
+          });
           c.notify();
+        } else {
+          scheduleRetry(c);
         }
       } catch (_) {
-        if (this.lineWindowReq?.gen === gen) this.lineWindowReq = null;
+        if (!this.alive || gen !== this.lineWindowGen[bid]) return;
+        delete this.lineWindowReqs[bid];
+        scheduleRetry(c);
       }
     });
   }
@@ -2843,18 +2934,8 @@ export default class CometTerm extends View {
       this.expandedBlockId = null;
       const st = Number(b.pipe_stage || 0);
       const bd = this.blockDiff[bid];
-      if (bd?.active && (bd.lines?.length || 0) > 1000) {
-        bd.lines = bd.lines.slice(0, 1000);
-        bd.limit = 1000;
-        bd.truncated = true;
-      }
+      this.trimExpandedCaches(bid, b);
       const pat = this.blockFilter[bid] || "";
-      const rf = this.remoteFilter[bid];
-      if (rf && (rf.lines?.length || 0) > 1000) {
-        rf.lines = rf.lines.slice(-1000);
-        rf.truncated = true;
-        rf.key = `${st}:1000:${pat}`;
-      }
       if (pat && !bd?.active && isBlockTruncated(b)) {
         const wantKey = `${st}:1000:${pat}`;
         if (this.remoteFilter[bid]?.key !== wantKey) {
@@ -2863,8 +2944,7 @@ export default class CometTerm extends View {
       }
       delete this.blockScroll[bid];
       this.clampBlockCursor(bid);
-      this.ensureBlockVisible(bid);
-      this.ensureLineVisible(bid, cx);
+      this.pendingEnsureLine = bid;
       this.handle.focus();
       cx?.notify?.();
       return;
@@ -2882,7 +2962,7 @@ export default class CometTerm extends View {
       this.scheduleRemoteFilter(bid, pat, cx, true);
     }
     this.clampBlockCursor(bid, typeof this.blockCursor[bid] !== "number");
-    this.ensureLineVisible(bid, cx);
+    this.pendingEnsureLine = bid;
     this.handle.focus();
     cx?.notify?.();
   }
@@ -3051,7 +3131,7 @@ export default class CometTerm extends View {
     const cur = Math.max(0, Math.min(n - 1, this.blockCursor[bid] ?? (n - 1)));
     if (maxInner <= 0) {
       delete this.blockScroll[bid];
-      if (vis.virtual && cx) this.ensureWindowFor(b, 0, n, cx);
+      if (vis.virtual && cx) this.ensureWindowFor(b, 0, n, cx, this.focusedBlockId === bid);
       return;
     }
     if (cur === n - 1) {
@@ -3063,7 +3143,7 @@ export default class CometTerm extends View {
     const visRows = Math.max(4, Math.ceil(bodyH / step) + 2);
     if (cur === 0) {
       this.blockScroll[bid] = maxInner;
-      if (vis.virtual && cx) this.ensureWindowFor(b, 0, Math.min(n, visRows), cx);
+      if (vis.virtual && cx) this.ensureWindowFor(b, 0, Math.min(n, visRows), cx, this.focusedBlockId === bid);
       return;
     }
     const lineTop = pad + cur * step;
@@ -3081,7 +3161,7 @@ export default class CometTerm extends View {
     if (vis.virtual && cx) {
       const first = Math.max(0, Math.floor((innerScroll - pad) / step) - 1);
       const last = Math.min(n, Math.ceil((innerScroll + bodyH) / step) + 1);
-      this.ensureWindowFor(b, first, last, cx);
+      this.ensureWindowFor(b, first, last, cx, this.focusedBlockId === bid);
     }
   }
 
@@ -3113,11 +3193,12 @@ export default class CometTerm extends View {
   }
 
   exitBlockMode(cx) {
+    if (this.expandedBlockId != null) {
+      this.trimExpandedCaches(this.expandedBlockId);
+    }
     this.focusedBlockId = null;
     this.expandedBlockId = null;
-    this.lineWindow = null;
-    this.lineWindowReq = null;
-    this.lineWindowGen++;
+    this.pendingEnsureLine = null;
     this.pendingFocusBlock = null;
     this.blockVisual = null;
     this.filterEdit = null;
@@ -3229,7 +3310,7 @@ export default class CometTerm extends View {
         delete this.blockFilter[bid];
         delete this.remoteFilter[bid];
         delete this.blockDiff[bid];
-        if (this.lineWindow?.bid === bid) { this.lineWindow = null; this.lineWindowReq = null; this.lineWindowGen++; }
+        this.dropLineWindow(bid);
         delete this.blockScroll[bid];
         delete this.blockCursor[bid];
         delete this.blockMarks[bid];
@@ -3258,7 +3339,7 @@ export default class CometTerm extends View {
     if (next === (b.pipe_stage || 0)) return;
     delete this.blockFilter[bid];
     delete this.remoteFilter[bid];
-    if (this.lineWindow?.bid === bid) { this.lineWindow = null; this.lineWindowReq = null; this.lineWindowGen++; }
+    this.dropLineWindow(bid);
     delete this.blockScroll[bid];
     delete this.blockCursor[bid];
     delete this.blockMarks[bid];
@@ -3282,7 +3363,7 @@ export default class CometTerm extends View {
     delete this.blockFilter[bid];
     delete this.remoteFilter[bid];
     delete this.blockDiff[bid];
-    if (this.lineWindow?.bid === bid) { this.lineWindow = null; this.lineWindowReq = null; this.lineWindowGen++; }
+    this.dropLineWindow(bid);
     delete this.blockScroll[bid];
     delete this.blockCursor[bid];
     delete this.blockMarks[bid];
@@ -3335,9 +3416,11 @@ export default class CometTerm extends View {
     }
     const clamped = Math.max(0, nextIdx);
     const nextBlock = blocks[clamped];
-    const keepExpanded = this.expandedBlockId != null;
+    const prevExpId = this.expandedBlockId;
+    const keepExpanded = prevExpId != null;
     this.enterBlockMode(nextBlock.id, cx);
     if (keepExpanded) {
+      if (prevExpId !== nextBlock.id) this.trimExpandedCaches(prevExpId);
       this.expandedBlockId = nextBlock.id;
       const nbd = this.blockDiff[nextBlock.id];
       if (nbd?.active && nbd.truncated && (nbd.limit || 1000) < 10000) {
@@ -3347,7 +3430,7 @@ export default class CometTerm extends View {
       if (npat && !nbd?.active && isBlockTruncated(nextBlock)) {
         this.scheduleRemoteFilter(nextBlock.id, npat, cx, true);
       }
-      this.ensureLineVisible(nextBlock.id, cx);
+      this.pendingEnsureLine = nextBlock.id;
       cx?.notify?.();
     }
   }
@@ -3527,7 +3610,7 @@ export default class CometTerm extends View {
               delete this.blockFilter[bid];
               delete this.remoteFilter[bid];
               delete this.blockDiff[bid];
-              if (this.lineWindow?.bid === bid) { this.lineWindow = null; this.lineWindowReq = null; this.lineWindowGen++; }
+              this.dropLineWindow(bid);
               delete this.blockScroll[bid];
               delete this.blockCursor[bid];
               delete this.blockMarks[bid];
@@ -3856,7 +3939,7 @@ export default class CometTerm extends View {
     const first = Math.max(0, Math.floor((innerScroll - pad) / step) - 1);
     const last = Math.min(count, Math.ceil((innerScroll + viewH) / step) + 1);
     if (visInfo.virtual && first < visInfo.tailStart) {
-      this.ensureWindowFor(b, first, last, cx);
+      this.ensureWindowFor(b, first, last, cx, isFocused);
     }
     const cur = isFocused
       ? Math.max(0, Math.min(count - 1, this.blockCursor[b.id] ?? (count - 1)))
@@ -4551,6 +4634,13 @@ export default class CometTerm extends View {
     this.scrollY = Math.max(0, Math.min(this.maxScroll, this.scrollY));
     this._lastLayout = { stageH, overlayH, viewH, measured, blocks };
 
+    if (this.pendingEnsureLine != null) {
+      const pbid = this.pendingEnsureLine;
+      this.pendingEnsureLine = null;
+      if (!isExpandedView) this.ensureBlockVisible(pbid);
+      this.ensureLineVisible(pbid, cx);
+    }
+
     const placed = [];
     if (!isHud && isExpandedView) {
       const ms = measured[expIdx];
@@ -4564,6 +4654,15 @@ export default class CometTerm extends View {
           placed.unshift({ b: blocks[i], visInfo: visInfos[i], y: by, h: ms.totalH, bodyH: ms.bodyH, contentH: ms.contentH });
         }
         curY = by - BLOCK_GAP;
+      }
+    }
+
+    if (this.lineWindows.size > 0) {
+      const visibleIds = new Set(placed.map(it => it.b.id));
+      for (const k of Array.from(this.lineWindows.keys())) {
+        if (!visibleIds.has(k) && k !== this.focusedBlockId) {
+          this.dropLineWindow(k);
+        }
       }
     }
 

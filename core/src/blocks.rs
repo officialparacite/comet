@@ -289,11 +289,26 @@ pub struct ViewFrame {
     pub hint: String,
 }
 
-fn spool_dir() -> std::path::PathBuf {
+/// Base runtime directory for comet-shell integration, exports, and sockets.
+/// Shared across `blocks`, `shell`, `serve`, and CLI subcommands so temp
+/// files and the stale-file sweeper always agree even when `XDG_RUNTIME_DIR`
+/// is unset.
+pub fn shell_runtime_dir() -> std::path::PathBuf {
+    let sock = crate::paths::Paths::from_env().sock();
     std::env::var_os("XDG_RUNTIME_DIR")
         .filter(|v| !v.is_empty())
-        .map(|v| std::path::PathBuf::from(v).join("comet-shell").join("spool"))
-        .unwrap_or_else(|| std::env::temp_dir().join("comet-shell-spool"))
+        .map(|v| std::path::PathBuf::from(v).join("comet-shell"))
+        .or_else(|| sock.parent().map(|p| p.join("shell")))
+        .unwrap_or_else(|| std::path::PathBuf::from(format!("/tmp/comet-shell-{}", crate::paths::current_uid())))
+}
+
+/// Directory for large output spools and short-lived staging `.tmp` files.
+pub fn shell_spool_dir() -> std::path::PathBuf {
+    shell_runtime_dir().join("spool")
+}
+
+fn spool_dir() -> std::path::PathBuf {
+    shell_spool_dir()
 }
 
 fn remove_stage_spool(st: &PipeStage) {
@@ -429,6 +444,7 @@ impl BlocksStore {
         // Close any dangling running block cleanly
         if let Some(prev) = st.blocks.back_mut().filter(|b| b.ended_ms.is_none()) {
             prev.ended_ms = Some(at_ms);
+            prev.spool_file = None;
         }
         while st.blocks.len() >= MAX_BLOCKS_PER_TERM {
             if let Some(evicted) = st.blocks.pop_front() {
@@ -506,6 +522,7 @@ impl BlocksStore {
         if let Some(b) = st.blocks.back_mut().filter(|b| b.ended_ms.is_none()) {
             b.ended_ms = Some(at_ms.max(b.started_ms));
             b.exit_code = Some(exit_code);
+            b.spool_file = None;
             if exit_code != 0 {
                 b.accent = "red";
             }
