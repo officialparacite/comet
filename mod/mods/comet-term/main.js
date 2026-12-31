@@ -56,6 +56,11 @@ export default class CometTerm extends View {
     this.hoveredSb = null;
     this.sbDrag = null;
     this.blockDrag = null;
+    this.promptSelAnchor = null;
+    this.promptDrag = null;
+    this._lastPromptClickAt = 0;
+    this._lastPromptClickIdx = -1;
+    this.outSel = null;
     this.lastBlocksSig = "";
     this.fileDragOver = false;
     this.dropNotice = null;
@@ -294,6 +299,16 @@ export default class CometTerm extends View {
       this.insertDroppedPaths(msg.paths ?? [], cxShim);
       return;
     }
+    if (msg.op === "select-prompt") {
+      const a = Math.max(0, Math.min(this.input.length, Number(msg.start ?? 0)));
+      const b = Math.max(0, Math.min(this.input.length, Number(msg.end ?? this.input.length)));
+      this.promptSelAnchor = a;
+      this.cursor = b;
+      this.viMode = "insert";
+      this.focusedBlockId = null;
+      c.notify();
+      return;
+    }
     if (msg.op === "key") {
       const ks = String(msg.keystroke ?? "");
       if (ks === "tab") { this.onTab(1, cxShim); return; }
@@ -349,6 +364,9 @@ export default class CometTerm extends View {
     this.hoveredSb = null;
     this.sbDrag = null;
     this.blockDrag = null;
+    this.promptSelAnchor = null;
+    this.promptDrag = null;
+    this.outSel = null;
     this.lastBlocksSig = "";
     try { setShared(MATRIX_TERM_BLOCKS_KEY, null); } catch (_) {}
     this.fileDragOver = false;
@@ -702,6 +720,7 @@ export default class CometTerm extends View {
     }
 
     const prevTerm = this.lastTerm;
+    const prevMatrixOpen = this.lastMatrixOpen;
     this.lastAlt = tgt.isAlt;
     this.lastAgent = tgt.isAgent;
     this.lastIsShell = tgt.isCometShell;
@@ -709,7 +728,18 @@ export default class CometTerm extends View {
     this.lastClassic = classic;
     this.lastMatrixOpen = matrixOpen;
 
+    if (prevMatrixOpen && !matrixOpen && !termChanged) {
+      cx?.timer?.after?.(45, c2 => {
+        if (this.alive && this.lastMode === "blocks" && !this.lastMatrixOpen && !this.isNavigating()) {
+          this.focusSelf(c2);
+        }
+      });
+    }
+
     if (termChanged) {
+      this.promptSelAnchor = null;
+      this.promptDrag = null;
+      this.outSel = null;
       this.saveDraft(prevTerm);
       this.loadDraft(tgt.terminal);
       this.frame = null;
@@ -1849,8 +1879,25 @@ export default class CometTerm extends View {
       return;
     }
 
-    // 3. Ctrl+C: dismiss suggestions, send SIGINT if running, else clear line & return to insert
-    if (ks === "ctrl-c") {
+    // 3. Ctrl+C / Ctrl+Shift+C: copy active prompt or output selection first!
+    if (ks === "ctrl-c" || ks === "ctrl-shift-c") {
+      const psel = this.promptSelRange();
+      if (psel) {
+        cx.stop_propagation();
+        this.copyText(this.input.slice(psel[0], psel[1]), cx);
+        this.flashDropNotice("copied prompt selection", cx);
+        return;
+      }
+      if (this.outSel?.moved) {
+        cx.stop_propagation();
+        const txt = this.outSelText();
+        if (txt) {
+          this.copyText(txt, cx);
+          this.flashBlock(this.outSel.blockId, "copied selection", cx);
+        }
+        return;
+      }
+      if (ks === "ctrl-shift-c") return;
       cx.stop_propagation();
       if (this.localSuggestions.length > 0) {
         this.localSuggestions = [];
@@ -1860,10 +1907,22 @@ export default class CometTerm extends View {
       } else {
         this.input = "";
         this.cursor = 0;
+        this.promptSelAnchor = null;
         this.viMode = "insert";
         this.viOp = null;
         this.upIdx = -1;
       }
+      cx.notify();
+      return;
+    }
+
+    // 3b. Cut active prompt selection on Ctrl+X / Ctrl+Shift+X
+    if ((ks === "ctrl-x" || ks === "ctrl-shift-x") && this.promptSelRange()) {
+      cx.stop_propagation();
+      const psel = this.promptSelRange();
+      this.copyText(this.input.slice(psel[0], psel[1]), cx);
+      this.deletePromptSel();
+      this.flashDropNotice("cut prompt selection", cx);
       cx.notify();
       return;
     }
@@ -1935,10 +1994,13 @@ export default class CometTerm extends View {
       return;
     }
 
-    // 6. Esc (or Ctrl+[): dismiss suggestions first, then unfocus scrollable block, else enter vi Normal mode
+    // 6. Esc (or Ctrl+[): dismiss selections/suggestions first, then unfocus scrollable block, else enter vi Normal mode
     if (ks === "escape" || ks === "ctrl-[") {
       cx.stop_propagation();
-      if (this.localSuggestions.length > 0) {
+      if (this.promptSelRange() || this.outSel) {
+        this.promptSelAnchor = null;
+        this.outSel = null;
+      } else if (this.localSuggestions.length > 0) {
         this.localSuggestions = [];
         this.localSuggestIdx = null;
       } else if (this.focusedBlockId != null) {
@@ -2044,6 +2106,58 @@ export default class CometTerm extends View {
       return;
     }
 
+    // 10b. Insert mode: Shift+Arrow/Home/End selection + Backspace/Delete/Type over active prompt selection!
+    if (mod.shift && !mod.control && !mod.alt && (e.key === "left" || e.key === "right" || e.key === "home" || e.key === "end")) {
+      cx.stop_propagation();
+      if (this.promptSelAnchor == null) this.promptSelAnchor = this.cursor;
+      if (e.key === "left") this.cursor = Math.max(0, this.cursor - 1);
+      else if (e.key === "right") this.cursor = Math.min(this.input.length, this.cursor + 1);
+      else if (e.key === "home") this.cursor = 0;
+      else if (e.key === "end") this.cursor = this.input.length;
+      if (this.cursor === this.promptSelAnchor) this.promptSelAnchor = null;
+      cx.notify();
+      return;
+    }
+
+    const activeSel = this.promptSelRange();
+    if (activeSel) {
+      if (ks === "backspace" || ks === "delete") {
+        cx.stop_propagation();
+        this.deletePromptSel();
+        this.localSuggestions = [];
+        this.localSuggestIdx = null;
+        this.upIdx = -1;
+        cx.notify();
+        return;
+      }
+      if (!mod.control && !mod.alt && (e.key === "left" || e.key === "right" || e.key === "home" || e.key === "end")) {
+        cx.stop_propagation();
+        this.cursor = e.key === "left" ? activeSel[0] : e.key === "right" ? activeSel[1] : e.key === "home" ? 0 : this.input.length;
+        this.promptSelAnchor = null;
+        cx.notify();
+        return;
+      }
+      const typedCh = (typeof e.key_char === "string" && e.key_char.length > 0 && !mod.control && !mod.alt && !mod.platform)
+        ? e.key_char
+        : (ks === "space" ? " " : null);
+      if (typedCh) {
+        cx.stop_propagation();
+        this.deletePromptSel();
+        this.input = this.input.slice(0, this.cursor) + typedCh + this.input.slice(this.cursor);
+        this.cursor += typedCh.length;
+        this.localSuggestions = [];
+        this.localSuggestIdx = null;
+        this.upIdx = -1;
+        cx.notify();
+        return;
+      }
+      if (ks === "ctrl-v" || ks === "ctrl-shift-v") {
+        this.deletePromptSel();
+      } else {
+        this.promptSelAnchor = null;
+      }
+    }
+
     // 11. Insert mode: line editing (multi-line aware)
     const got = editLine(this.input, this.cursor, e, () => cx.read_from_clipboard?.(), s => { this.viReg = s; }, () => this.viReg, true);
     if (!got) return;
@@ -2124,10 +2238,7 @@ export default class CometTerm extends View {
   copyText(text, cx = null) {
     const s = String(text ?? "");
     try {
-      if (cx?.write_to_clipboard) {
-        cx.write_to_clipboard(s);
-        if (cx.read_from_clipboard?.() === s) return;
-      }
+      if (cx?.write_to_clipboard) cx.write_to_clipboard(s);
     } catch (_) {}
     exec("sh", ["-c", 'wl-copy -- "$1" </dev/null >/dev/null 2>&1', "_", s], { timeout: 2000 }).catch(() => {});
   }
@@ -3523,6 +3634,231 @@ export default class CometTerm extends View {
     cx.notify();
   }
 
+  // ---- LMB Drag-to-Highlight (Prompt & Output Blocks) -----------------------
+
+  promptSelRange() {
+    if (this.promptSelAnchor == null) return null;
+    const a = Math.max(0, Math.min(this.input.length, this.promptSelAnchor));
+    const b = Math.max(0, Math.min(this.input.length, this.cursor));
+    return a === b ? null : [Math.min(a, b), Math.max(a, b)];
+  }
+
+  deletePromptSel() {
+    const sel = this.promptSelRange();
+    if (!sel) return false;
+    this.pushUndo();
+    this.input = this.input.slice(0, sel[0]) + this.input.slice(sel[1]);
+    this.cursor = sel[0];
+    this.promptSelAnchor = null;
+    return true;
+  }
+
+  promptIdxFromPt(winX, winY, d) {
+    const relX = Math.max(0, winX - d.textLeft);
+    const relY = Math.max(0, winY - d.textTop);
+    const maxVis = Math.max(0, d.lines.length - 1 - d.scrollLine);
+    const visRow = Math.max(0, Math.min(maxVis, Math.floor(relY / Math.max(1, d.lineH))));
+    const li = Math.max(0, Math.min(d.lines.length - 1, d.scrollLine + visRow));
+    const col = Math.max(0, Math.min(d.lines[li].length, Math.round(relX / Math.max(1, d.charW))));
+    return d.offsets[li] + col;
+  }
+
+  startPromptDrag(e, rowIdx, gutterW, pLineH, lines, m, cx) {
+    const z = uiZoom();
+    const wx = Number(e?.position?.x ?? 0) / z;
+    const wy = Number(e?.position?.y ?? 0) / z;
+    const lx = Number(e?.local_position?.x ?? 0) / z;
+    const ly = Number(e?.local_position?.y ?? 0) / z;
+    const charW = m.fs * 0.602;
+    const offsets = [];
+    let acc = 0;
+    for (let i = 0; i < lines.length; i++) {
+      offsets.push(acc);
+      acc += lines[i].length + 1;
+    }
+    const textLeft = wx - lx + gutterW;
+    const textTop = wy - ly - rowIdx * pLineH;
+    const d = { textLeft, textTop, charW, lineH: pLineH, scrollLine: this.promptScrollLine, lines, offsets, moved: false };
+    const idx = this.promptIdxFromPt(wx, wy, d);
+
+    this.outSel = null;
+    this.focusedBlockId = null;
+    this.blockVisual = null;
+    this.viMode = "insert";
+    this.viOp = null;
+
+    const now = Date.now();
+    if (now - this._lastPromptClickAt < 360 && Math.abs(idx - this._lastPromptClickIdx) <= 1 && this.input.length > 0) {
+      this._lastPromptClickAt = 0;
+      const [ws, we] = viWordBounds(this.input, Math.min(idx, this.input.length - 1), false);
+      this.promptSelAnchor = ws;
+      this.cursor = we;
+      this.promptDrag = null;
+      this.focusSelf(cx);
+      cx.notify();
+      return;
+    }
+    this._lastPromptClickAt = now;
+    this._lastPromptClickIdx = idx;
+
+    if (e?.modifiers?.shift) {
+      if (this.promptSelAnchor == null) this.promptSelAnchor = this.cursor;
+      this.cursor = idx;
+      this.promptDrag = d;
+    } else {
+      this.promptSelAnchor = idx;
+      this.cursor = idx;
+      this.promptDrag = d;
+    }
+    this.focusSelf(cx);
+    cx.notify();
+  }
+
+  onPromptDragMove(e, cx) {
+    const d = this.promptDrag;
+    if (!d) return;
+    const z = uiZoom();
+    const wx = Number(e?.position?.x ?? 0) / z;
+    const wy = Number(e?.position?.y ?? 0) / z;
+    const idx = this.promptIdxFromPt(wx, wy, d);
+    if (idx !== this.cursor) {
+      d.moved = true;
+      this.cursor = idx;
+      cx.notify();
+    }
+  }
+
+  endPromptDrag(cx) {
+    if (!this.promptDrag) return;
+    this.promptDrag = null;
+    if (this.promptSelAnchor === this.cursor) this.promptSelAnchor = null;
+    cx.notify();
+  }
+
+  startOutSel(e, b, rowIdx, step, count, m, cx) {
+    const z = uiZoom();
+    const wx = Number(e?.position?.x ?? 0) / z;
+    const wy = Number(e?.position?.y ?? 0) / z;
+    const lx = Number(e?.local_position?.x ?? 0) / z;
+    const ly = Number(e?.local_position?.y ?? 0) / z;
+    const charW = m.bodyFs * 0.602;
+    const textLeft = wx - lx + 4;
+    const row0Top = (wy - ly) - rowIdx * step;
+    const col = Math.max(0, Math.round((lx - 4) / Math.max(1, charW)));
+    this.promptSelAnchor = null;
+    this.outSel = {
+      blockId: b.id,
+      anchorRow: rowIdx,
+      anchorCol: col,
+      focusRow: rowIdx,
+      focusCol: col,
+      dragging: true,
+      moved: false,
+      textLeft,
+      row0Top,
+      charW,
+      step,
+      count,
+    };
+    if (!this.handle?.is_focused?.()) this.focusSelf(cx);
+  }
+
+  onOutSelMove(e, cx) {
+    const s = this.outSel;
+    if (!s || !s.dragging) return;
+    const z = uiZoom();
+    const wx = Number(e?.position?.x ?? 0) / z;
+    const wy = Number(e?.position?.y ?? 0) / z;
+    const row = Math.max(0, Math.min(s.count - 1, Math.floor((wy - s.row0Top) / Math.max(1, s.step))));
+    const col = Math.max(0, Math.round((wx - s.textLeft) / Math.max(1, s.charW)));
+    if (row !== s.focusRow || col !== s.focusCol) {
+      s.focusRow = row;
+      s.focusCol = col;
+      s.moved = s.focusRow !== s.anchorRow || s.focusCol !== s.anchorCol;
+      cx.notify();
+    }
+  }
+
+  endOutSel(cx) {
+    const s = this.outSel;
+    if (!s || !s.dragging) return;
+    s.dragging = false;
+    if (s.moved) {
+      const txt = this.outSelText();
+      if (txt) {
+        this.copyText(txt, cx);
+        this.flashBlock(s.blockId, "copied selection", cx);
+      }
+      cx.notify();
+    } else {
+      this.outSel = null;
+    }
+  }
+
+  outSelBounds() {
+    const s = this.outSel;
+    if (!s || !s.moved) return null;
+    if (s.anchorRow < s.focusRow || (s.anchorRow === s.focusRow && s.anchorCol <= s.focusCol)) {
+      return { r0: s.anchorRow, c0: s.anchorCol, r1: s.focusRow, c1: s.focusCol };
+    }
+    return { r0: s.focusRow, c0: s.focusCol, r1: s.anchorRow, c1: s.anchorCol };
+  }
+
+  outSelText() {
+    const s = this.outSel;
+    const bnd = this.outSelBounds();
+    if (!s || !bnd) return "";
+    const b = this.blockById(s.blockId);
+    if (!b) return "";
+    const visInfo = this.blockVisibleLines(b);
+    const out = [];
+    for (let r = bnd.r0; r <= bnd.r1; r++) {
+      const entry = visInfo.get(r);
+      const raw = linePlainText(entry?.line ?? null);
+      const lo = r === bnd.r0 ? Math.min(bnd.c0, raw.length) : 0;
+      const hi = r === bnd.r1 ? Math.min(bnd.c1, raw.length) : raw.length;
+      out.push(raw.slice(lo, hi));
+    }
+    return out.join("\n");
+  }
+
+  renderAnsiSpansWithSel(spans, m, selCols) {
+    const out = [];
+    let pos = 0;
+    for (let k = 0; k < spans.length; k++) {
+      const sp = spans[k];
+      const txt = sp.text || "";
+      const len = txt.length;
+      const end = pos + len;
+      if (!selCols || end <= selCols[0] || pos >= selCols[1]) {
+        out.push(
+          div().flex_none().text_size(m.bodyFs).font_weight(sp.bold ? 700 : 400)
+            .text_color(sp.fg ? col(sp.fg) : (sp.dim ? DIM : FG))
+            .child(txt)
+        );
+      } else {
+        const s0 = Math.max(0, selCols[0] - pos);
+        const s1 = Math.min(len, selCols[1] - pos);
+        const baseCol = sp.fg ? col(sp.fg) : (sp.dim ? DIM : FG);
+        if (s0 > 0) {
+          out.push(div().flex_none().text_size(m.bodyFs).font_weight(sp.bold ? 700 : 400).text_color(baseCol).child(txt.slice(0, s0)));
+        }
+        if (s1 > s0) {
+          out.push(
+            div().flex_none().rounded(2).bg(alpha(CYAN, 0.36))
+              .text_size(m.bodyFs).font_weight(sp.bold ? 700 : 500).text_color(WHITE)
+              .child(txt.slice(s0, s1))
+          );
+        }
+        if (s1 < len) {
+          out.push(div().flex_none().text_size(m.bodyFs).font_weight(sp.bold ? 700 : 400).text_color(baseCol).child(txt.slice(s1)));
+        }
+      }
+      pos = end;
+    }
+    return out;
+  }
+
   filesDragState() {
     if (this.lastMode !== "blocks") return null;
     const d = shared(FILES_DRAG_KEY);
@@ -3722,13 +4058,29 @@ export default class CometTerm extends View {
           ? alpha(AMBER, 0.16)
           : diffBg;
       const barCol = isCur ? c : ((isVis || isMark) ? AMBER : null);
+      let selCols = null;
+      if (this.outSel && this.outSel.blockId === b.id && this.outSel.moved) {
+        const bnd = this.outSelBounds();
+        if (bnd && i >= bnd.r0 && i <= bnd.r1) {
+          const lo = i === bnd.r0 ? bnd.c0 : 0;
+          const hi = i === bnd.r1 ? bnd.c1 : 999999;
+          if (hi > lo) selCols = [lo, hi];
+        }
+      }
       els.push(
         h_flex().id(`ct-al-${b.id}-${i}`).absolute().left(pad - 4).right(rightPad - 4).top(pad + i * step - innerScroll)
-          .h(m.lineH + 2).px(4).rounded(3).whitespace_nowrap().overflow_hidden().items_center().cursor_pointer()
+          .h(m.lineH + 2).px(4).rounded(3).whitespace_nowrap().overflow_hidden().items_center().cursor_text()
           .when(Boolean(rowBg), el => el.bg(rowBg))
           .when(!rowBg, el => el.hover(st => st.bg(alpha(WHITE, 0.04))))
+          .on_mouse_down("left", (e, cx) => {
+            cx.stop_propagation();
+            if (e?.modifiers?.shift && this.focusedBlockId === b.id) return;
+            this.startOutSel(e, b, i, step, count, m, cx);
+          })
           .on_click((e, cx) => {
             cx.stop_propagation();
+            if (this.outSel?.moved) return;
+            this.outSel = null;
             if (e?.modifiers?.shift && this.focusedBlockId === b.id) {
               const prev = Math.max(0, Math.min(count - 1, this.bstate.getCursor(b.id) ?? i));
               this.blockVisual = { blockId: b.id, anchor: prev };
@@ -3741,11 +4093,7 @@ export default class CometTerm extends View {
           })
           .when(Boolean(barCol), el => el.child(div().absolute().left(0).top(1).bottom(1).w(2.5).rounded(1).bg(barCol)))
           .when(!line, el => el.child(div().flex_none().text_size(m.bodyFs).text_color(DIM).child("...")))
-          .when(Boolean(line), el => el.children((line.spans ?? []).map(sp =>
-            div().flex_none().text_size(m.bodyFs).font_weight(sp.bold ? 700 : 400)
-              .text_color(sp.fg ? col(sp.fg) : (sp.dim ? DIM : FG))
-              .child(sp.text)
-          )))
+          .when(Boolean(line), el => el.children(this.renderAnsiSpansWithSel(line.spans ?? [], m, selCols)))
       );
     }
     return els;
@@ -4253,17 +4601,46 @@ export default class CometTerm extends View {
 
     const pLineH = promptLineH(m);
     const boxH = promptBoxHeight(this.input, m);
+    const psel = this.promptSelRange();
+    const lineOffsets = [];
+    {
+      let acc = 0;
+      for (let i = 0; i < lines.length; i++) {
+        lineOffsets.push(acc);
+        acc += lines[i].length + 1;
+      }
+    }
+    const gutterW = isMulti ? 22 : 18;
     const promptRows = [];
     for (let r = 0; r < visCount; r++) {
       const li = this.promptScrollLine + r;
       const lineText = lines[li] ?? "";
       const isCurLine = li === lc.lineIdx;
+      const lStart = lineOffsets[li] ?? 0;
+      const lEnd = lStart + lineText.length;
+      const selInLine = psel && psel[1] > lStart && psel[0] < lEnd
+        ? [Math.max(0, psel[0] - lStart), Math.min(lineText.length, psel[1] - lStart)]
+        : null;
       const gutter = li === 0
-        ? div().flex_none().w(isMulti ? 22 : 18).text_size(m.fs).font_weight(700).text_color(anyRunning ? VIOLET : (isNormal ? CYAN : AMBER)).child("❯")
+        ? div().flex_none().w(gutterW).text_size(m.fs).font_weight(700).text_color(anyRunning ? VIOLET : (isNormal ? CYAN : AMBER)).child("❯")
         : div().flex_none().w(22).text_size(m.metaFs).font_weight(500).text_color(isCurLine ? alpha(isNormal ? CYAN : AMBER, 0.85) : DIM).child(String(li + 1));
 
       let lineKids;
-      if (!isCurLine) {
+      if (selInLine) {
+        const [s0, s1] = selInLine;
+        const caret = isCurLine
+          ? div().flex_none().w(2.5).h(Math.round(m.fs * 1.18)).rounded(2).bg(isFocused ? CYAN : alpha(DIM, 0.5))
+          : null;
+        const caretAtStart = isCurLine && lc.col <= s0;
+        lineKids = [
+          gutter,
+          div().text_size(m.fs).font_weight(500).text_color(FG).child(lineText.slice(0, s0)),
+          ...(caret && caretAtStart ? [caret] : []),
+          div().rounded(2).bg(alpha(CYAN, 0.34)).text_size(m.fs).font_weight(600).text_color(WHITE).child(lineText.slice(s0, s1)),
+          ...(caret && !caretAtStart ? [caret] : []),
+          div().text_size(m.fs).font_weight(500).text_color(FG).child(lineText.slice(s1)),
+        ];
+      } else if (!isCurLine) {
         lineKids = [
           gutter,
           div().text_size(m.fs).font_weight(500).text_color(FG).child(lineText || " "),
@@ -4295,8 +4672,12 @@ export default class CometTerm extends View {
         }
       }
       promptRows.push(
-        h_flex().id(`ct-pl-${li}`).w_full().h(pLineH).items_center().whitespace_nowrap().overflow_hidden()
+        h_flex().id(`ct-pl-${li}`).w_full().h(pLineH).items_center().whitespace_nowrap().overflow_hidden().cursor_text()
           .when(isMulti && isCurLine, el => el.rounded(4).bg(alpha(isNormal ? CYAN : AMBER, 0.06)))
+          .on_mouse_down("left", (e, cx) => {
+            cx.stop_propagation();
+            this.startPromptDrag(e, r, li === 0 ? gutterW : 22, pLineH, lines, m, cx);
+          })
           .children(lineKids)
       );
     }
@@ -4483,16 +4864,20 @@ export default class CometTerm extends View {
       .on_action("comet_term.shift_tab", (_e, cx) => this.onTab(-1, cx))
       .on_key_down((e, cx) => this.onKey(e, cx))
       .on_drop((e, cx) => this.insertDroppedPaths(e?.paths ?? [], cx))
-      .when(Boolean(this.sbDrag) || Boolean(fdrag) || Boolean(this.blockDrag), el => el
+      .when(Boolean(this.sbDrag) || Boolean(fdrag) || Boolean(this.blockDrag) || Boolean(this.promptDrag) || Boolean(this.outSel?.dragging), el => el
         .on_window_mouse_move((e, cx) => {
           this.onScrollbarMove(e, cx);
           this.onFilesDragMove(e, cx);
           this.onBlockDragMove(e, cx);
+          this.onPromptDragMove(e, cx);
+          this.onOutSelMove(e, cx);
         })
         .on_window_mouse_up("left", (e, cx) => {
           this.endScrollbarDrag(cx);
           this.onFilesDragUp(e, cx);
           this.endBlockDrag(e, cx);
+          this.endPromptDrag(cx);
+          this.endOutSel(cx);
         })
       )
       .on_size_change((sz, cx) => {
