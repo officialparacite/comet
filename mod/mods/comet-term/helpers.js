@@ -93,6 +93,43 @@ export function shellQuoteIfNeeded(text) {
   return "'" + text.replace(/'/g, "'\\''") + "'";
 }
 
+const CONTROL_CHAR_RE = /[\x00-\x1f\x7f-\x9f\u2028\u2029]/;
+
+export function hasControlChars(text) {
+  return CONTROL_CHAR_RE.test(String(text ?? ""));
+}
+
+export function shellQuotePathLiteral(text) {
+  if (!text) return "''";
+  if (!/[\s'"()&;$`<>|#[\]*?{}\\\!~]/.test(text)) return text;
+  return "'" + text.replace(/'/g, "'\\''") + "'";
+}
+
+export function sanitizeDroppedPaths(paths, maxCount = 64, maxLen = 4096) {
+  const accepted = [];
+  let refusedControl = 0;
+  let refusedOther = 0;
+  if (!Array.isArray(paths)) return { accepted, refused: 0, refusedControl: 0, refusedOther: 0 };
+  for (const raw of paths) {
+    if (typeof raw !== "string") {
+      refusedOther++;
+      continue;
+    }
+    if (hasControlChars(raw)) {
+      refusedControl++;
+      continue;
+    }
+    if (raw.length > maxLen) {
+      refusedOther++;
+      continue;
+    }
+    if (!raw.trim()) continue;
+    accepted.push(raw);
+    if (accepted.length >= maxCount) break;
+  }
+  return { accepted, refused: refusedControl + refusedOther, refusedControl, refusedOther };
+}
+
 export function shellQuotePathPreservingTilde(text) {
   if (text.startsWith("~/")) {
     const rest = text.slice(2);

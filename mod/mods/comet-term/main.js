@@ -24,7 +24,8 @@ import {
 } from "./theme.js";
 import {
   viNextWord, viPrevWord, viEndWord, firstNonBlank, viWordBounds,
-  wordBack, wordFwd, shellQuoteIfNeeded, applySuggestionToBase,
+  wordBack, wordFwd, shellQuoteIfNeeded, shellQuotePathLiteral, sanitizeDroppedPaths,
+  applySuggestionToBase,
   encodeB64UrlUtf8, decodeB64UrlUtf8, syntheticKeyEvent, vimKeyChar,
   cursorLineCol, moveCursorVert, promptLineH, promptBoxHeight, editLine,
   linePlainText, compileBlockFilter, filterBlockLines, isBlockTruncated,
@@ -54,6 +55,7 @@ export default class CometTerm extends View {
     this.hoveredSb = null;
     this.sbDrag = null;
     this.fileDragOver = false;
+    this.dropNotice = null;
     this._lastDropAt = 0;
     this._lastDropKey = "";
     this.wasNavigating = false;
@@ -176,12 +178,22 @@ export default class CometTerm extends View {
       if (msg.tab) {
         try { run("tab.select", { id: msg.tab }); } catch (_) {}
       }
-      if (msg.changed && Number.isFinite(bid) && this.drafts[originTid]?.diffs?.length) {
-        const rest = this.drafts[originTid].diffs.filter(x => Number(x) !== bid);
-        if (rest.length) {
-          this.drafts[originTid].diffs = rest;
-        } else {
-          delete this.drafts[originTid].diffs;
+      if (msg.changed && Number.isFinite(bid) && this.drafts[originTid]?.view) {
+        const v = this.drafts[originTid].view;
+        if (Array.isArray(v.diffs)) {
+          v.diffs = v.diffs.filter(x => Number(x) !== bid);
+          if (!v.diffs.length) delete v.diffs;
+        }
+        if (v.filters && Object.prototype.hasOwnProperty.call(v.filters, bid)) {
+          delete v.filters[bid];
+          if (!Object.keys(v.filters).length) delete v.filters;
+        }
+        if (v.cursors && Object.prototype.hasOwnProperty.call(v.cursors, bid)) {
+          delete v.cursors[bid];
+          if (!Object.keys(v.cursors).length) delete v.cursors;
+        }
+        if (!Object.keys(v).length) {
+          delete this.drafts[originTid].view;
           if (!this.drafts[originTid].input) delete this.drafts[originTid];
         }
       }
@@ -195,12 +207,14 @@ export default class CometTerm extends View {
         ? `saved edit (+${msg.added ?? 0} -${msg.removed ?? 0}) · ${msg.stage ?? 0}/${msg.total ?? 0}`
         : (msg.error ? String(msg.error) : null);
       if (Number.isFinite(bid)) {
-        this.pendingFocusBlock = { tid: originTid, bid };
+        const jumpBottom = Boolean(msg.changed);
+        this.pendingFocusBlock = { tid: originTid, bid, jumpBottom };
         if (this.lastTerm === originTid && this.frame?.blocks?.some(x => x.id === bid)) {
           this.pendingFocusBlock = null;
           this.focusedBlockId = bid;
-          this.clampBlockCursor(bid, true);
+          this.clampBlockCursor(bid, jumpBottom);
           this.ensureBlockVisible(bid);
+          if (!jumpBottom) this.pendingEnsureLine = bid;
           this.syncHintBar();
         }
         if (editFlash) this.flashBlock(bid, editFlash, cxShim);
@@ -220,12 +234,12 @@ export default class CometTerm extends View {
         // Sync target BEFORE updating `this.drafts[originTid]` so switching back
         // from the editor tab loads the pre-editor draft first and preserves undo.
         this.checkTarget(c);
-        const prevDiffs = this.drafts[originTid]?.diffs;
-        if (clean || prevDiffs?.length) {
+        const prevView = this.drafts[originTid]?.view;
+        if (clean || prevView) {
           this.drafts[originTid] = {
             input: clean,
             cursor: clean.length,
-            ...(prevDiffs?.length ? { diffs: prevDiffs } : {}),
+            ...(prevView ? { view: prevView } : {}),
           };
         } else {
           delete this.drafts[originTid];
@@ -314,6 +328,7 @@ export default class CometTerm extends View {
     this.hoveredSb = null;
     this.sbDrag = null;
     this.fileDragOver = false;
+    this.dropNotice = null;
     this.wasNavigating = false;
     this.undoStack = [];
     this.upHistory = [];
@@ -360,12 +375,19 @@ export default class CometTerm extends View {
 
   saveDraft(tid) {
     if (!tid) return;
-    const diffs = this.bstate.exportDiffWanted();
-    if (this.input || diffs.length > 0) {
+    const snap = this.bstate.exportSnapshot();
+    const view = (snap || this.focusedBlockId != null || this.expandedBlockId != null)
+      ? {
+          ...(snap ?? {}),
+          ...(this.focusedBlockId != null ? { focusedBlockId: this.focusedBlockId } : {}),
+          ...(this.expandedBlockId != null ? { expandedBlockId: this.expandedBlockId } : {}),
+        }
+      : null;
+    if (this.input || view) {
       this.drafts[tid] = {
         input: this.input,
         cursor: this.cursor,
-        ...(diffs.length > 0 ? { diffs } : {}),
+        ...(view ? { view } : {}),
       };
     } else {
       delete this.drafts[tid];
@@ -384,6 +406,7 @@ export default class CometTerm extends View {
 
   loadDraft(tid) {
     const d = tid ? this.drafts[tid] : null;
+    const v = d?.view ?? null;
     this.input = d?.input ?? "";
     this.cursor = Math.min(this.input.length, d?.cursor ?? this.input.length);
     this.viMode = "insert";
@@ -399,11 +422,11 @@ export default class CometTerm extends View {
     this.suggestRowOffset = 0;
     this.histOpen = false;
     this.filesOpen = false;
-    this.focusedBlockId = null;
-    this.expandedBlockId = null;
     this.bstate.clearAll();
-    if (d?.diffs?.length) this.bstate.restoreDiffWanted(d.diffs);
-    this.pendingEnsureLine = null;
+    if (v) this.bstate.restoreSnapshot(v);
+    this.focusedBlockId = (v?.focusedBlockId != null && Number.isFinite(Number(v.focusedBlockId))) ? Number(v.focusedBlockId) : null;
+    this.expandedBlockId = (v?.expandedBlockId != null && Number.isFinite(Number(v.expandedBlockId))) ? Number(v.expandedBlockId) : null;
+    this.pendingEnsureLine = this.focusedBlockId;
     this.blockVisual = null;
     this.filterEdit = null;
     this.pipeEdit = null;
@@ -413,6 +436,7 @@ export default class CometTerm extends View {
     this.hoveredSb = null;
     this.sbDrag = null;
     this.fileDragOver = false;
+    this.dropNotice = null;
   }
 
   isNavigating() {
@@ -844,11 +868,12 @@ export default class CometTerm extends View {
     this.error = null;
 
     if (this.pendingFocusBlock && this.pendingFocusBlock.tid === tgt.terminal && liveIds.has(String(this.pendingFocusBlock.bid))) {
-      const pbid = this.pendingFocusBlock.bid;
+      const { bid: pbid, jumpBottom = true } = this.pendingFocusBlock;
       this.pendingFocusBlock = null;
       this.focusedBlockId = pbid;
-      this.clampBlockCursor(pbid, true);
+      this.clampBlockCursor(pbid, jumpBottom);
       this.ensureBlockVisible(pbid);
+      if (!jumpBottom) this.pendingEnsureLine = pbid;
       this.syncHintBar();
     }
 
@@ -884,7 +909,15 @@ export default class CometTerm extends View {
       } else if (bd?.active) {
         if (bd.stage !== st) this.fetchBlockDiff(b.id, cx);
       } else if (this.bstate.isDiffWanted(b.id)) {
-        this.fetchBlockDiff(b.id, cx);
+        this.fetchBlockDiff(b.id, cx, { preserveCursor: this.bstate.getCursor(b.id) !== null });
+      }
+      const pat = this.bstate.getFilter(b.id);
+      if (pat && !this.bstate.getDiff(b.id)?.active && isBlockTruncated(b)) {
+        const lim = this.expandedBlockId === b.id ? 10000 : 1000;
+        const wantKey = `${st}:${lim}:${pat}`;
+        if (this.bstate.getRemoteFilter(b.id)?.key !== wantKey) {
+          this.scheduleRemoteFilter(b.id, pat, cx, true, this.bstate.getCursor(b.id) !== null);
+        }
       }
     }
 
@@ -2044,8 +2077,8 @@ export default class CometTerm extends View {
     const tgt = this.currentTarget();
     if (!tgt.terminal) return;
     const tid = tgt.terminal;
-    if (this.drafts[tid]?.diffs) {
-      delete this.drafts[tid].diffs;
+    if (this.drafts[tid]?.view) {
+      delete this.drafts[tid].view;
       if (!this.drafts[tid].input) delete this.drafts[tid];
     }
     exec(coreBin(), ["clear-blocks", "--terminal", tid], { timeout: 2000 })
@@ -2223,7 +2256,7 @@ export default class CometTerm extends View {
     };
   }
 
-  scheduleRemoteFilter(bid, pat, cx, immediate = false) {
+  scheduleRemoteFilter(bid, pat, cx, immediate = false, preserveCursor = false) {
     const b = this.blockById(bid);
     const tgt = this.currentTarget();
     if (!b || !tgt.terminal || !cx?.spawn) return;
@@ -2277,7 +2310,8 @@ export default class CometTerm extends View {
             };
         if (this.bstate.finishRemoteFilter(bid, gen, entry)) {
           if (this.expandedBlockId !== bid) this.bstate.trimExpanded(bid, stage);
-          this.clampBlockCursor(bid, true);
+          this.clampBlockCursor(bid, !preserveCursor);
+          if (preserveCursor && this.focusedBlockId === bid) this.pendingEnsureLine = bid;
           c.notify();
         }
       } catch (_) {
@@ -2419,7 +2453,7 @@ export default class CometTerm extends View {
     this.focusSelf(cx);
   }
 
-  fetchBlockDiff(bid, cx) {
+  fetchBlockDiff(bid, cx, { preserveCursor = false } = {}) {
     const b = this.blockById(bid);
     const tgt = this.currentTarget();
     if (!b || !tgt.terminal || !cx?.spawn || !(b.pipe_stage > 0)) return;
@@ -2458,8 +2492,9 @@ export default class CometTerm extends View {
             truncated: Boolean(parsed.truncated),
             inputCapped: Boolean(parsed.input_capped),
             error: null,
-          }, { pinTop: true })) {
+          }, { pinTop: !preserveCursor, clampCursor: preserveCursor })) {
             if (this.expandedBlockId !== bid) this.bstate.trimExpanded(bid, stage);
+            if (preserveCursor && this.focusedBlockId === bid) this.pendingEnsureLine = bid;
             this.blockVisual = null;
             c.notify();
           }
@@ -3276,11 +3311,27 @@ export default class CometTerm extends View {
     }
   }
 
+  flashDropNotice(text, cx) {
+    const until = Date.now() + 2500;
+    this.dropNotice = { text, until };
+    cx?.notify?.();
+    cx?.timer?.after?.(2550, c => {
+      if (this.alive && this.dropNotice && this.dropNotice.until === until) {
+        this.dropNotice = null;
+        c.notify();
+      }
+    });
+  }
+
   insertDroppedPaths(paths, cx) {
     if (!this.alive || this.lastMode !== "blocks") return;
-    const clean = (Array.isArray(paths) ? paths : []).map(p => String(p ?? "").trim()).filter(Boolean);
-    if (!clean.length) return;
-    const key = clean.join("\0");
+    const { accepted, refused, refusedControl } = sanitizeDroppedPaths(paths);
+    const reason = refusedControl === refused ? "control characters" : (refusedControl > 0 ? "control characters or invalid length" : "invalid path");
+    if (!accepted.length) {
+      if (refused > 0) this.flashDropNotice(`refused dropped path (${reason})`, cx);
+      return;
+    }
+    const key = accepted.join("\0");
     const now = Date.now();
     if (key === this._lastDropKey && now - this._lastDropAt < 150) return;
     this._lastDropKey = key;
@@ -3295,13 +3346,16 @@ export default class CometTerm extends View {
       ? Math.min(this.input.length, this.cursor + 1)
       : this.cursor;
     const lead = (insPos > 0 && !/\s/.test(this.input[insPos - 1])) ? " " : "";
-    const quoted = clean.map(p => shellQuoteIfNeeded(p)).join(" ");
+    const quoted = accepted.map(p => shellQuotePathLiteral(p)).join(" ");
     const ins = lead + quoted + " ";
     this.input = this.input.slice(0, insPos) + ins + this.input.slice(insPos);
     this.cursor = insPos + ins.length;
     this.viMode = "insert";
     this.viOp = null;
     this.upIdx = -1;
+    if (refused > 0) {
+      this.flashDropNotice(`ignored ${refused} dropped path${refused === 1 ? "" : "s"} (${reason})`, cx);
+    }
     this.focusSelf(cx);
   }
 
@@ -4061,7 +4115,7 @@ export default class CometTerm extends View {
     this.scrollY = Math.max(0, Math.min(this.maxScroll, this.scrollY));
     this._lastLayout = { stageH, overlayH, viewH, measured, blocks };
 
-    if (this.pendingEnsureLine != null) {
+    if (this.pendingEnsureLine != null && blocks.length > 0) {
       const pbid = this.pendingEnsureLine;
       this.pendingEnsureLine = null;
       if (!isExpandedView) this.ensureBlockVisible(pbid);
@@ -4086,12 +4140,14 @@ export default class CometTerm extends View {
 
     this.bstate.pruneOffscreenWindows(new Set(placed.map(it => it.b.id)), this.focusedBlockId);
 
+    const activeDropNotice = (this.dropNotice && this.dropNotice.until > Date.now()) ? this.dropNotice.text : null;
     const statusBar = h_flex().id("ct-bar").w_full().h(topBarH).px(12).gap(8).items_center().flex_none()
       .bg(HEADER_BG).border_b(1).border_color(HEADER_LINE)
       .child(div().size(7).rounded_full().bg(this.error ? RED : activeColor))
       .child(div().text_size(m.barFs).font_weight(700).text_color(FG).child("TERMINAL"))
-      .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(m.metaFs).text_color(DIM)
-        .child(this.error ?? ""))
+      .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(m.metaFs)
+        .text_color(this.error ? RED : (activeDropNotice ? AMBER : DIM))
+        .child(this.error ?? activeDropNotice ?? ""))
       .when(this.scrollY > 12, el => el.child(iconBtn("ct-latest", ICON.latest, AMBER, AMBER, m, (_e, cx) => { cx.stop_propagation(); this.scrollY = 0; cx.notify(); })))
       .when((f?.total_blocks ?? 0) > 0, el => el.child(iconBtn("ct-clr", ICON.clear, MUTED, RED, m, (_e, cx) => { cx.stop_propagation(); this.clearBlocks(); })));
 

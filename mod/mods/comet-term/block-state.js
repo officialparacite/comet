@@ -181,13 +181,17 @@ export class BlockStateStore {
     return this.byId.get(bid)?.diffGen === gen;
   }
 
-  finishDiff(bid, gen, entry, { pinTop = false } = {}) {
+  finishDiff(bid, gen, entry, { pinTop = false, clampCursor = false } = {}) {
     const s = this.byId.get(bid);
     if (!s || s.diffGen !== gen || !s.diff?.active) return false;
     s.diff = entry;
     if (pinTop) {
       s.cursor = 0;
       s.scroll = 1e9;
+      s.marks = null;
+    } else if (clampCursor && s.cursor !== null) {
+      const n = entry?.lines?.length || 0;
+      s.cursor = n > 0 ? Math.max(0, Math.min(n - 1, s.cursor)) : 0;
       s.marks = null;
     }
     return true;
@@ -371,27 +375,78 @@ export class BlockStateStore {
     }
   }
 
-  /// Export block IDs that currently have diff mode enabled (or paused at Stage 0)
-  /// so tab switches can restore diff mode without holding heavy line arrays in RAM.
-  exportDiffWanted() {
-    const ids = [];
+  /// Export lightweight per-block view state (diff IDs, filter strings, line cursors)
+  /// so tab switches restore user position without keeping heavy line arrays in RAM.
+  exportSnapshot(maxPerKind = 32) {
+    const diffs = [];
+    const filters = {};
+    let filterCount = 0;
+    const cursors = {};
+    let cursorCount = 0;
     for (const [bid, s] of this.byId.entries()) {
-      if (s.diff?.active || s.diffWanted) {
-        ids.push(bid);
-        if (ids.length >= 32) break;
+      if ((s.diff?.active || s.diffWanted) && diffs.length < maxPerKind) {
+        diffs.push(bid);
+      }
+      if (s.filter && filterCount < maxPerKind) {
+        filters[bid] = String(s.filter).slice(0, 512);
+        filterCount++;
+      }
+      if (s.cursor !== null && Number.isInteger(s.cursor) && s.cursor >= 0 && cursorCount < maxPerKind) {
+        cursors[bid] = s.cursor;
+        cursorCount++;
       }
     }
-    return ids;
+    if (!diffs.length && !filterCount && !cursorCount) return null;
+    return {
+      ...(diffs.length ? { diffs } : {}),
+      ...(filterCount ? { filters } : {}),
+      ...(cursorCount ? { cursors } : {}),
+    };
   }
 
-  /// Restore `diffWanted` markers for a tab returning to view; `applyFrame`
-  /// automatically fetches active stage diffs and prunes evicted block IDs.
-  restoreDiffWanted(ids) {
-    if (!Array.isArray(ids)) return;
-    for (const raw of ids) {
-      const bid = Number(raw);
-      if (Number.isFinite(bid)) this.ensure(bid).diffWanted = true;
+  /// Restore lightweight per-block view state for a tab returning to view;
+  /// `applyFrame` re-fetches active diffs/remote filters and prunes evicted block IDs.
+  restoreSnapshot(snap, maxPerKind = 32) {
+    if (!snap || typeof snap !== "object") return;
+    if (Array.isArray(snap.diffs)) {
+      let n = 0;
+      for (const raw of snap.diffs) {
+        const bid = Number(raw);
+        if (Number.isFinite(bid)) {
+          this.ensure(bid).diffWanted = true;
+          if (++n >= maxPerKind) break;
+        }
+      }
     }
+    if (snap.filters && typeof snap.filters === "object") {
+      let n = 0;
+      for (const [k, pat] of Object.entries(snap.filters)) {
+        const bid = Number(k);
+        if (Number.isFinite(bid) && typeof pat === "string" && pat) {
+          this.ensure(bid).filter = pat.slice(0, 512);
+          if (++n >= maxPerKind) break;
+        }
+      }
+    }
+    if (snap.cursors && typeof snap.cursors === "object") {
+      let n = 0;
+      for (const [k, cur] of Object.entries(snap.cursors)) {
+        const bid = Number(k);
+        const line = Number(cur);
+        if (Number.isFinite(bid) && Number.isInteger(line) && line >= 0) {
+          this.ensure(bid).cursor = line;
+          if (++n >= maxPerKind) break;
+        }
+      }
+    }
+  }
+
+  exportDiffWanted() {
+    return this.exportSnapshot()?.diffs ?? [];
+  }
+
+  restoreDiffWanted(ids) {
+    this.restoreSnapshot({ diffs: ids });
   }
 
   /// Wipe all per-block state and cancel every in-flight async callback.
