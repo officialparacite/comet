@@ -17,6 +17,7 @@ import {
   BLOCK_PAD_L, BLOCK_PAD_R, GRID_PITCH, BLOCK_GAP, SUGGEST_MAX_ROWS,
   HIST_MAX_ROWS, MAX_PROMPT_LINES, WINDOW_SIZE, WINDOW_PREFETCH, MAX_LINE_WINDOWS,
   CLASSIC_MAP_KEY, COMET_TERM_BAR, COMET_TERM_ACTIVE, KEY_CONTEXT,
+  NAV_SPACE_KEY, FILES_DRAG_KEY, FILES_BAR_KEY, RIFT_BAR_KEY, KB_TOOK_KEY,
   KEYS_BOUND_KEY, MAX_DRAFTS, BINDINGS,
   col, alpha, mix, cachedPath, coreBin, isClassicTerminal, shortCwd, absPath,
   uiZoom, fontMetrics, pill, iconBtn, formatBytes,
@@ -52,6 +53,10 @@ export default class CometTerm extends View {
     this.focusedBlockId = null;
     this.hoveredSb = null;
     this.sbDrag = null;
+    this.fileDragOver = false;
+    this._lastDropAt = 0;
+    this._lastDropKey = "";
+    this.wasNavigating = false;
     this.copiedId = null;
     this.lastBlockCount = 0;
     this.size = { w: 1200, h: 640 };
@@ -134,7 +139,17 @@ export default class CometTerm extends View {
           while (this.alive) {
             const cmd = await nextCommand();
             if (!this.alive || typeof cmd !== "string") break;
-            if (cmd.startsWith("ipc:")) {
+            if (cmd === "focus") {
+              if (this.lastMode === "blocks") {
+                if (!this.isNavigating()) {
+                  this.handle.focus();
+                  this.syncHintBar();
+                  c.notify();
+                }
+              } else {
+                try { run("pane.go", { direction: "down" }); } catch (_) {}
+              }
+            } else if (cmd.startsWith("ipc:")) {
               this.handleIpcCommand(cmd.slice(4), c);
             }
           }
@@ -161,12 +176,21 @@ export default class CometTerm extends View {
       if (msg.tab) {
         try { run("tab.select", { id: msg.tab }); } catch (_) {}
       }
+      if (msg.changed && Number.isFinite(bid) && this.drafts[originTid]?.diffs?.length) {
+        const rest = this.drafts[originTid].diffs.filter(x => Number(x) !== bid);
+        if (rest.length) {
+          this.drafts[originTid].diffs = rest;
+        } else {
+          delete this.drafts[originTid].diffs;
+          if (!this.drafts[originTid].input) delete this.drafts[originTid];
+        }
+      }
+      this.checkTarget(c);
       if (msg.changed && Number.isFinite(bid)) {
         this.bstate.onStageChanged(bid);
         this.blockVisual = null;
         this.nudge();
       }
-      this.checkTarget(c);
       const editFlash = msg.changed
         ? `saved edit (+${msg.added ?? 0} -${msg.removed ?? 0}) · ${msg.stage ?? 0}/${msg.total ?? 0}`
         : (msg.error ? String(msg.error) : null);
@@ -182,8 +206,7 @@ export default class CometTerm extends View {
         if (editFlash) this.flashBlock(bid, editFlash, cxShim);
       }
       this.nudge();
-      this.handle.focus();
-      c.notify();
+      this.focusSelf(c);
       return;
     }
     if (msg.op === "prompt-edit-done") {
@@ -197,8 +220,16 @@ export default class CometTerm extends View {
         // Sync target BEFORE updating `this.drafts[originTid]` so switching back
         // from the editor tab loads the pre-editor draft first and preserves undo.
         this.checkTarget(c);
-        if (clean) this.drafts[originTid] = { input: clean, cursor: clean.length };
-        else delete this.drafts[originTid];
+        const prevDiffs = this.drafts[originTid]?.diffs;
+        if (clean || prevDiffs?.length) {
+          this.drafts[originTid] = {
+            input: clean,
+            cursor: clean.length,
+            ...(prevDiffs?.length ? { diffs: prevDiffs } : {}),
+          };
+        } else {
+          delete this.drafts[originTid];
+        }
         if (this.lastTerm === originTid) {
           if (clean !== this.input) {
             this.pushUndo();
@@ -210,8 +241,7 @@ export default class CometTerm extends View {
           }
           this.viMode = "insert";
           this.viOp = null;
-          this.handle.focus();
-          c.notify();
+          this.focusSelf(c);
         }
       };
       if (typeof msg.file === "string" && msg.file) {
@@ -223,6 +253,10 @@ export default class CometTerm extends View {
       } else {
         applyEdited(msg.text ?? "");
       }
+      return;
+    }
+    if (msg.op === "drop") {
+      this.insertDroppedPaths(msg.paths ?? [], cxShim);
       return;
     }
     if (msg.op === "key") {
@@ -279,6 +313,8 @@ export default class CometTerm extends View {
     this.focusedBlockId = null;
     this.hoveredSb = null;
     this.sbDrag = null;
+    this.fileDragOver = false;
+    this.wasNavigating = false;
     this.undoStack = [];
     this.upHistory = [];
     this.histItems = [];
@@ -324,8 +360,16 @@ export default class CometTerm extends View {
 
   saveDraft(tid) {
     if (!tid) return;
-    if (this.input) this.drafts[tid] = { input: this.input, cursor: this.cursor };
-    else delete this.drafts[tid];
+    const diffs = this.bstate.exportDiffWanted();
+    if (this.input || diffs.length > 0) {
+      this.drafts[tid] = {
+        input: this.input,
+        cursor: this.cursor,
+        ...(diffs.length > 0 ? { diffs } : {}),
+      };
+    } else {
+      delete this.drafts[tid];
+    }
     // Prune drafts for closed terminals and cap total entries
     const live = new Set(panes().map(p => p.terminal).filter(Boolean));
     for (const k of Object.keys(this.drafts)) {
@@ -358,6 +402,7 @@ export default class CometTerm extends View {
     this.focusedBlockId = null;
     this.expandedBlockId = null;
     this.bstate.clearAll();
+    if (d?.diffs?.length) this.bstate.restoreDiffWanted(d.diffs);
     this.pendingEnsureLine = null;
     this.blockVisual = null;
     this.filterEdit = null;
@@ -367,6 +412,37 @@ export default class CometTerm extends View {
     this.blockFlash = null;
     this.hoveredSb = null;
     this.sbDrag = null;
+    this.fileDragOver = false;
+  }
+
+  isNavigating() {
+    const n = shared(NAV_SPACE_KEY);
+    return Boolean(n && typeof n.id === "string" && Date.now() - (Number(n.at) || 0) < 5 * 60000);
+  }
+
+  sidebarTookRecently() {
+    const took = shared(KB_TOOK_KEY);
+    return Boolean(took && typeof took.n === "number" && Date.now() - (Number(took.at) || 0) < 350);
+  }
+
+  sidebarHasFocus() {
+    if (shared(FILES_BAR_KEY) || shared(RIFT_BAR_KEY)) return true;
+    return this.sidebarTookRecently();
+  }
+
+  focusSelf(cx = null) {
+    if (!this.alive || this.isNavigating()) return;
+    const wasFocused = Boolean(this.handle?.is_focused?.());
+    this.handle?.focus?.();
+    if (!wasFocused && !this.standalone && this.lastMode === "blocks") {
+      // Move Herdr's pane.go pointer rightward off `sidebar` FIRST, then queue
+      // `comet-term.focus` behind it so `pane.go:right` (which targets the
+      // hidden terminal pane) never leaves focus off `this.handle`.
+      try { run("pane.go", { direction: "right" }); } catch (_) {}
+      try { run("comet-term.focus", {}); } catch (_) {}
+    }
+    this.syncHintBar();
+    cx?.notify?.();
   }
 
   pushUndo() {
@@ -532,6 +608,18 @@ export default class CometTerm extends View {
     const win = hostWindow();
     if (win && win.visible === false) return;
 
+    const nowNav = this.isNavigating();
+    if (nowNav) {
+      this.wasNavigating = true;
+    } else if (this.wasNavigating) {
+      this.wasNavigating = false;
+      cx?.timer?.after?.(45, c => {
+        if (this.alive && this.lastMode === "blocks" && !this.isNavigating() && !this.sidebarHasFocus() && !this.handle?.is_focused?.()) {
+          this.focusSelf(c);
+        }
+      });
+    }
+
     const tgt = this.currentTarget();
     if (!tgt.terminal) {
       this.lastMode = null;
@@ -633,24 +721,26 @@ export default class CometTerm extends View {
     this.lastMode = want;
     this.lastTerm = target.terminal;
 
+    const nav = this.isNavigating();
     try {
       if (want === "blocks") {
         run("layout.show", { id: "ram-comet-blocks" });
         run("layout.resize", { id: "ram-comet-blocks", weight: 1 });
         run("layout.hide", { id: "ram-terminals" });
-        this.handle.focus();
-        cx?.timer?.after?.(60, c => {
-          if (this.alive && this.lastMode === "blocks") {
-            this.handle.focus();
-            c.notify();
-          }
-        });
+        if (!nav && !this.sidebarTookRecently()) {
+          this.focusSelf(cx);
+          cx?.timer?.after?.(60, c => {
+            if (this.alive && this.lastMode === "blocks" && !this.isNavigating() && !this.sidebarHasFocus()) {
+              this.focusSelf(c);
+            }
+          });
+        }
       } else if (want === "tui") {
         if (prevMode !== "tui") {
           run("layout.hide", { id: "ram-comet-blocks" });
           run("layout.show", { id: "ram-terminals" });
           run("layout.resize", { id: "ram-terminals", weight: 2 });
-          if (!target.isSplit && target.pane) run("pane.focus", { pane: target.pane });
+          if (!nav && !target.isSplit && target.pane) run("pane.focus", { pane: target.pane });
         }
       } else {
         run("layout.show", { id: "ram-comet-blocks" });
@@ -876,8 +966,7 @@ export default class CometTerm extends View {
     this.localSuggestions = [];
     this.localSuggestIdx = null;
     this.queryFilesPicker(cwd, "", cx);
-    this.handle.focus();
-    cx.notify();
+    this.focusSelf(cx);
   }
 
   async pollTab(tid, isAgent, myGen, cx) {
@@ -967,8 +1056,7 @@ export default class CometTerm extends View {
     exec(coreBin(), ["exec", "--terminal", tgt.terminal, "--text", String(cmdText ?? "")], { timeout: 3000 })
       .then(() => this.nudge())
       .catch(() => {});
-    this.handle.focus();
-    cx.notify();
+    this.focusSelf(cx);
   }
 
   ghostSuggestion() {
@@ -1098,8 +1186,7 @@ export default class CometTerm extends View {
       this.viMode = "insert";
       this.viOp = null;
     }
-    this.handle.focus();
-    cx?.notify?.();
+    this.focusSelf(cx);
   }
 
   cycleSuggestions(delta, cx) {
@@ -1168,8 +1255,7 @@ export default class CometTerm extends View {
     this.localSuggestIdx = null;
     this.histItems = this.upHistory.slice(0, 80);
     this.queryHistoryPicker("", cx);
-    this.handle.focus();
-    cx.notify();
+    this.focusSelf(cx);
   }
 
   stepHistory(delta, cx) {
@@ -1459,6 +1545,10 @@ export default class CometTerm extends View {
 
     // Let global prefix & font zoom shortcuts bubble to Herdr
     if (ks === "ctrl-b" || ks === "ctrl-=" || ks === "ctrl-+" || ks === "ctrl-shift-=" || ks === "ctrl--") return;
+    if ((ks === "escape" || ks === "ctrl-[") && shared(FILES_DRAG_KEY)) {
+      try { setShared(FILES_DRAG_KEY, null); } catch (_) {}
+      this.fileDragOver = false;
+    }
 
     const tgt = this.currentTarget();
     const anyRunning = (this.frame?.blocks ?? []).some(b => b.running);
@@ -1953,7 +2043,12 @@ export default class CometTerm extends View {
   clearBlocks() {
     const tgt = this.currentTarget();
     if (!tgt.terminal) return;
-    exec(coreBin(), ["clear-blocks", "--terminal", tgt.terminal], { timeout: 2000 })
+    const tid = tgt.terminal;
+    if (this.drafts[tid]?.diffs) {
+      delete this.drafts[tid].diffs;
+      if (!this.drafts[tid].input) delete this.drafts[tid];
+    }
+    exec(coreBin(), ["clear-blocks", "--terminal", tid], { timeout: 2000 })
       .then(() => {
         this.scrollY = 0;
         this.bstate.clearAll();
@@ -2304,8 +2399,7 @@ export default class CometTerm extends View {
       this.bstate.clearScroll(bid);
       this.clampBlockCursor(bid);
       this.pendingEnsureLine = bid;
-      this.handle.focus();
-      cx?.notify?.();
+      this.focusSelf(cx);
       return;
     }
     this.focusedBlockId = bid;
@@ -2322,8 +2416,7 @@ export default class CometTerm extends View {
     }
     this.clampBlockCursor(bid, this.bstate.getCursor(bid) === null);
     this.pendingEnsureLine = bid;
-    this.handle.focus();
-    cx?.notify?.();
+    this.focusSelf(cx);
   }
 
   fetchBlockDiff(bid, cx) {
@@ -2412,8 +2505,7 @@ export default class CometTerm extends View {
         }
       }
       this.clampBlockCursor(bid, true);
-      this.handle.focus();
-      cx?.notify?.();
+      this.focusSelf(cx);
       return;
     }
     if (!(b.pipe_stage > 0)) {
@@ -2432,7 +2524,7 @@ export default class CometTerm extends View {
     }
     this.blockVisual = null;
     this.focusedBlockId = bid;
-    this.handle.focus();
+    this.focusSelf(cx);
     this.fetchBlockDiff(bid, cx);
   }
 
@@ -2557,8 +2649,7 @@ export default class CometTerm extends View {
     }
     this.ensureBlockVisible(bid);
     this.ensureLineVisible(bid, cx);
-    this.handle.focus();
-    cx?.notify?.();
+    this.focusSelf(cx);
   }
 
   exitBlockMode(cx) {
@@ -2576,8 +2667,7 @@ export default class CometTerm extends View {
     this.blockG = 0;
     this.viMode = "insert";
     this.viOp = null;
-    this.handle.focus();
-    cx?.notify?.();
+    this.focusSelf(cx);
   }
 
   openBlockPipe(bid, cx) {
@@ -2593,8 +2683,7 @@ export default class CometTerm extends View {
     this.blockG = 0;
     this.pipeEdit = { blockId: bid, query: "", at: 0, running: false, error: null };
     this.ensureBlockVisible(bid);
-    this.handle.focus();
-    cx?.notify?.();
+    this.focusSelf(cx);
   }
 
   runBlockPipe(bid, cmd, cx) {
@@ -2756,8 +2845,7 @@ export default class CometTerm extends View {
     const existing = this.bstate.getFilter(bid);
     this.filterEdit = { blockId: bid, query: existing, at: existing.length };
     this.ensureBlockVisible(bid);
-    this.handle.focus();
-    cx?.notify?.();
+    this.focusSelf(cx);
   }
 
   stepFocusedBlock(delta, cx) {
@@ -3136,6 +3224,87 @@ export default class CometTerm extends View {
     cx.notify();
   }
 
+  filesDragState() {
+    if (this.lastMode !== "blocks") return null;
+    const d = shared(FILES_DRAG_KEY);
+    if (!d || !Array.isArray(d.paths) || !d.paths.length) return null;
+    if (Date.now() - (Number(d.at) || 0) > 120000) return null;
+    return d;
+  }
+
+  onFilesDragMove(e, cx) {
+    const d = this.filesDragState();
+    if (!d) {
+      if (this.fileDragOver) { this.fileDragOver = false; cx.notify(); }
+      return;
+    }
+    if (e?.pressed_button !== "left") {
+      try { setShared(FILES_DRAG_KEY, null); } catch (_) {}
+      if (this.fileDragOver) { this.fileDragOver = false; cx.notify(); }
+      return;
+    }
+    const px = Number(e?.position?.x ?? 0), py = Number(e?.position?.y ?? 0);
+    const dx = px - (Number(d.fromX) || 0), dy = py - (Number(d.fromY) || 0);
+    const moved = dx * dx + dy * dy >= 16;
+    const l = e?.local_position, b = e?.bounds;
+    const over = Boolean(moved && l && b && l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height);
+    if (over !== this.fileDragOver) {
+      this.fileDragOver = over;
+      cx.notify();
+    }
+  }
+
+  onFilesDragUp(e, cx) {
+    const d = this.filesDragState();
+    const wasOver = this.fileDragOver;
+    this.fileDragOver = false;
+    if (!d) {
+      if (wasOver) cx.notify();
+      return;
+    }
+    const px = Number(e?.position?.x ?? 0), py = Number(e?.position?.y ?? 0);
+    const dx = px - (Number(d.fromX) || 0), dy = py - (Number(d.fromY) || 0);
+    const moved = dx * dx + dy * dy >= 16;
+    const l = e?.local_position, b = e?.bounds;
+    const hasCoords = Boolean(l && b && Number.isFinite(l.x) && Number.isFinite(l.y) && Number.isFinite(b.width) && Number.isFinite(b.height));
+    const inside = hasCoords && l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height;
+    if (hasCoords ? (moved && inside) : wasOver) {
+      try { setShared(FILES_DRAG_KEY, null); } catch (_) {}
+      this.insertDroppedPaths(d.paths, cx);
+    } else if (wasOver) {
+      cx.notify();
+    }
+  }
+
+  insertDroppedPaths(paths, cx) {
+    if (!this.alive || this.lastMode !== "blocks") return;
+    const clean = (Array.isArray(paths) ? paths : []).map(p => String(p ?? "").trim()).filter(Boolean);
+    if (!clean.length) return;
+    const key = clean.join("\0");
+    const now = Date.now();
+    if (key === this._lastDropKey && now - this._lastDropAt < 150) return;
+    this._lastDropKey = key;
+    this._lastDropAt = now;
+    if (this.focusedBlockId != null) this.exitBlockMode(cx);
+    this.histOpen = false;
+    this.filesOpen = false;
+    this.localSuggestions = [];
+    this.localSuggestIdx = null;
+    this.pushUndo();
+    const insPos = this.viMode === "normal" && this.input.length > 0
+      ? Math.min(this.input.length, this.cursor + 1)
+      : this.cursor;
+    const lead = (insPos > 0 && !/\s/.test(this.input[insPos - 1])) ? " " : "";
+    const quoted = clean.map(p => shellQuoteIfNeeded(p)).join(" ");
+    const ins = lead + quoted + " ";
+    this.input = this.input.slice(0, insPos) + ins + this.input.slice(insPos);
+    this.cursor = insPos + ins.length;
+    this.viMode = "insert";
+    this.viOp = null;
+    this.upIdx = -1;
+    this.focusSelf(cx);
+  }
+
   dotGrid(w, h) {
     const rw = Math.max(64, Math.ceil(w / 32) * 32);
     const rh = Math.max(64, Math.ceil(h / 32) * 32);
@@ -3242,8 +3411,7 @@ export default class CometTerm extends View {
               this.blockVisual = { blockId: b.id, anchor: prev };
               this.bstate.setCursor(b.id, i);
               this.ensureLineVisible(b.id, cx);
-              this.handle.focus();
-              cx.notify();
+              this.focusSelf(cx);
               return;
             }
             this.enterBlockMode(b.id, cx, i);
@@ -3320,6 +3488,7 @@ export default class CometTerm extends View {
         })
         .on_mouse_down("left", (e, cx) => {
           cx.stop_propagation();
+          if (!this.handle?.is_focused?.()) this.focusSelf(cx);
           this.focusedBlockId = b.id;
           const z = uiZoom();
           const localY = Number(e?.local_position?.y ?? 0) / z;
@@ -3394,7 +3563,7 @@ export default class CometTerm extends View {
         const rightMsg = pe.running ? "running..." : (pe.error ? pe.error : stageHint);
         pipeBarEl = h_flex().id(`ct-pipe-${b.id}`).w_full().h(m.rowH + 4).px(8).gap(8).rounded(6).items_center().flex_none()
           .bg(BG).border(1).border_color(pe.error ? alpha(RED, 0.85) : alpha(VIOLET, 0.9))
-          .on_click((_e, cx) => { cx.stop_propagation(); this.handle.focus(); })
+          .on_click((_e, cx) => { cx.stop_propagation(); this.focusSelf(cx); })
           .child(div().flex_none().text_size(m.metaFs).font_weight(700).text_color(pe.error ? RED : VIOLET).child("|"))
           .child(
             h_flex().flex_1().min_w(0).items_center().whitespace_nowrap().overflow_hidden().text_size(m.bodyFs)
@@ -3447,7 +3616,7 @@ export default class CometTerm extends View {
 
     const bodyBox = div().id(`ct-bdy-${b.id}`).relative().w_full().h(it.bodyH).overflow_hidden()
       .when(visInfo.count > 0, el => el.rounded(6).bg(BG).border(1).border_color(isFocused ? alpha(c, 0.55) : HEADER_LINE))
-      .when(isExpanded, el => el.on_click((_e, cx) => { cx.stop_propagation(); this.handle.focus(); }))
+      .when(isExpanded, el => el.on_click((_e, cx) => { cx.stop_propagation(); this.focusSelf(cx); }))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
         this.openBlockFilter(b.id, cx);
@@ -3560,8 +3729,7 @@ export default class CometTerm extends View {
             this.viMode = "insert";
             this.viOp = null;
             this.histOpen = false;
-            this.handle.focus();
-            cx.notify();
+            this.focusSelf(cx);
           })
           .child(div().flex_none().text_size(m.metaFs).font_weight(700).text_color(isSel ? AMBER : DIM).child("❯"))
           .child(div().flex_1().min_w(0).truncate().text_size(m.bodyFs).font_weight(isSel ? 700 : 400).text_color(isSel ? WHITE : FG).child(cmd))
@@ -3738,7 +3906,9 @@ export default class CometTerm extends View {
     const isNormal = this.viMode === "normal";
     const cwdText = shortCwd(this.frame?.cwd || tgt.cwd);
     const branchText = tgt.branch || "";
-    const borderCol = !isFocused ? FRAME_STROKE : (isNormal ? alpha(CYAN, 0.88) : alpha(AMBER, 0.88));
+    const borderCol = this.fileDragOver
+      ? CYAN
+      : !isFocused ? FRAME_STROKE : (isNormal ? alpha(CYAN, 0.88) : alpha(AMBER, 0.88));
     const ghost = this.ghostSuggestion();
 
     const lc = cursorLineCol(this.input, this.cursor);
@@ -3819,6 +3989,7 @@ export default class CometTerm extends View {
           .child(div().text_size(m.metaFs).font_weight(700).text_color(CYAN).child(cwdText))
           .when(Boolean(branchText), el => el.child(div().text_size(m.metaFs).text_color(PINK).child(branchText)))
           .child(div().flex_1())
+          .when(this.fileDragOver, el => el.child(pill("ct-drop-hint", "drop to insert path", CYAN, m)))
           .when(isMulti, el => el.child(pill("ct-ml-badge", `${lines.length}L`, AMBER, m)))
           .when(isNormal, el => el.child(pill("ct-vi-mode", this.viOp ? `NORMAL · ${this.viOp}` : "NORMAL", CYAN, m)))
           .when(anyRunning, el => el.child(div().text_size(m.metaFs).text_color(AMBER).child("running · ^c stop")))
@@ -3948,6 +4119,7 @@ export default class CometTerm extends View {
         })
         .on_mouse_down("left", (e, cx) => {
           cx.stop_propagation();
+          if (!this.handle?.is_focused?.()) this.focusSelf(cx);
           const z = uiZoom();
           const localY = Number(e?.local_position?.y ?? 0) / z;
           const mouseY = Number(e?.position?.y ?? e?.local_position?.y ?? 0) / z;
@@ -3968,14 +4140,24 @@ export default class CometTerm extends View {
         );
     }
 
+    const fdrag = this.filesDragState();
+    if (!fdrag && this.fileDragOver) this.fileDragOver = false;
     return v_flex().id("comet-term-root").size_full().bg(BG).border(1).border_color(HEADER_LINE).rounded(2).overflow_hidden()
       .key_context(KEY_CONTEXT).track_focus(this.handle)
+      .on_mouse_down("left", (_e, cx) => { if (!this.handle?.is_focused?.()) this.focusSelf(cx); })
       .on_action("comet_term.tab", (_e, cx) => this.onTab(1, cx))
       .on_action("comet_term.shift_tab", (_e, cx) => this.onTab(-1, cx))
       .on_key_down((e, cx) => this.onKey(e, cx))
-      .when(Boolean(this.sbDrag), el => el
-        .on_window_mouse_move((e, cx) => this.onScrollbarMove(e, cx))
-        .on_window_mouse_up("left", (_e, cx) => this.endScrollbarDrag(cx))
+      .on_drop((e, cx) => this.insertDroppedPaths(e?.paths ?? [], cx))
+      .when(Boolean(this.sbDrag) || Boolean(fdrag), el => el
+        .on_window_mouse_move((e, cx) => {
+          this.onScrollbarMove(e, cx);
+          this.onFilesDragMove(e, cx);
+        })
+        .on_window_mouse_up("left", (e, cx) => {
+          this.endScrollbarDrag(cx);
+          this.onFilesDragUp(e, cx);
+        })
       )
       .on_size_change((sz, cx) => {
         if (sz?.width && sz?.height) {

@@ -371,6 +371,29 @@ export class BlockStateStore {
     }
   }
 
+  /// Export block IDs that currently have diff mode enabled (or paused at Stage 0)
+  /// so tab switches can restore diff mode without holding heavy line arrays in RAM.
+  exportDiffWanted() {
+    const ids = [];
+    for (const [bid, s] of this.byId.entries()) {
+      if (s.diff?.active || s.diffWanted) {
+        ids.push(bid);
+        if (ids.length >= 32) break;
+      }
+    }
+    return ids;
+  }
+
+  /// Restore `diffWanted` markers for a tab returning to view; `applyFrame`
+  /// automatically fetches active stage diffs and prunes evicted block IDs.
+  restoreDiffWanted(ids) {
+    if (!Array.isArray(ids)) return;
+    for (const raw of ids) {
+      const bid = Number(raw);
+      if (Number.isFinite(bid)) this.ensure(bid).diffWanted = true;
+    }
+  }
+
   /// Wipe all per-block state and cancel every in-flight async callback.
   clearAll() {
     this.byId.clear();
