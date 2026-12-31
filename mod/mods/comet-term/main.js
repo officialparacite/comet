@@ -17,7 +17,8 @@ import {
   BLOCK_PAD_L, BLOCK_PAD_R, GRID_PITCH, BLOCK_GAP, SUGGEST_MAX_ROWS,
   HIST_MAX_ROWS, MAX_PROMPT_LINES, WINDOW_SIZE, WINDOW_PREFETCH, MAX_LINE_WINDOWS,
   CLASSIC_MAP_KEY, COMET_TERM_BAR, COMET_TERM_ACTIVE, KEY_CONTEXT,
-  NAV_SPACE_KEY, FILES_DRAG_KEY, FILES_BAR_KEY, RIFT_BAR_KEY, KB_TOOK_KEY,
+  NAV_SPACE_KEY, FILES_DRAG_KEY, MATRIX_OPEN_KEY, MATRIX_DONE_KEY, MATRIX_DRAG_KEY, MATRIX_BAR_KEY,
+  FILES_BAR_KEY, RIFT_BAR_KEY, KB_TOOK_KEY,
   KEYS_BOUND_KEY, MAX_DRAFTS, BINDINGS,
   col, alpha, mix, cachedPath, coreBin, isClassicTerminal, shortCwd, absPath,
   uiZoom, fontMetrics, pill, iconBtn, formatBytes,
@@ -70,6 +71,7 @@ export default class CometTerm extends View {
     this.lastClassic = false;
     this.lastIsShell = true;
     this.lastSplit = false;
+    this.lastMatrixOpen = false;
     this.alive = true;
     this.standalone = Boolean(props()?.standalone);
     this.pendingFetch = false;
@@ -172,6 +174,23 @@ export default class CometTerm extends View {
       ...(typeof c.read_from_clipboard === "function" ? { read_from_clipboard: () => c.read_from_clipboard() } : {}),
       ...(typeof c.write_to_clipboard === "function" ? { write_to_clipboard: s => c.write_to_clipboard(s) } : {}),
     };
+    if (msg.op === "matrix-done") {
+      this.applyMatrixDone(msg, c, cxShim);
+      return;
+    }
+    if (msg.op === "matrix-closed") {
+      this.checkTarget(c);
+      if (this.lastMode === "blocks") this.focusSelf(c);
+      c.notify();
+      return;
+    }
+    if (msg.op === "open-matrix-block") {
+      const bid = Number(msg.id);
+      const blocks = this.frame?.blocks ?? [];
+      const b = Number.isFinite(bid) ? this.blockById(bid) : blocks[blocks.length - 1];
+      if (b) this.openBlockInMatrix(b, cxShim);
+      return;
+    }
     if (msg.op === "block-edit-done") {
       const originTid = msg.terminal;
       const bid = Number(msg.id);
@@ -545,6 +564,7 @@ export default class CometTerm extends View {
           ["y", "yank"],
           ["Y", "copy all"],
           ["r", "reuse cmd"],
+          ["enter", "matrix"],
           ["e", "$EDITOR"],
           ["escape", isExp ? "exit full" : "prompt"],
         ],
@@ -645,6 +665,11 @@ export default class CometTerm extends View {
     }
 
     const tgt = this.currentTarget();
+    const mDone = !this.standalone ? shared(MATRIX_DONE_KEY) : null;
+    if (mDone && typeof mDone === "object") {
+      try { setShared(MATRIX_DONE_KEY, null); } catch (_) {}
+      this.applyMatrixDone(mDone, cx);
+    }
     if (!tgt.terminal) {
       this.lastMode = null;
       this.syncHintBar();
@@ -652,6 +677,10 @@ export default class CometTerm extends View {
     }
 
     const classic = !this.standalone && isClassicTerminal(tgt.terminal);
+    const mOpen = !this.standalone ? shared(MATRIX_OPEN_KEY) : null;
+    const matrixOpen = Boolean(
+      mOpen && typeof mOpen === "object" && (!mOpen.tab || !tgt.tab || mOpen.tab === tgt.tab)
+    );
     const wantsPoll = this.standalone || (!classic && !tgt.isSplit && tgt.isCometShell);
     const termChanged = tgt.terminal !== this.lastTerm;
     const stateChanged =
@@ -659,7 +688,8 @@ export default class CometTerm extends View {
       tgt.isAgent !== this.lastAgent ||
       tgt.isCometShell !== this.lastIsShell ||
       tgt.isSplit !== this.lastSplit ||
-      classic !== this.lastClassic;
+      classic !== this.lastClassic ||
+      matrixOpen !== this.lastMatrixOpen;
     const needStart = wantsPoll && !this.polling;
     if (!termChanged && !stateChanged && !needStart) {
       this.syncHintBar();
@@ -672,6 +702,7 @@ export default class CometTerm extends View {
     this.lastIsShell = tgt.isCometShell;
     this.lastSplit = tgt.isSplit;
     this.lastClassic = classic;
+    this.lastMatrixOpen = matrixOpen;
 
     if (termChanged) {
       this.saveDraft(prevTerm);
@@ -727,13 +758,19 @@ export default class CometTerm extends View {
   syncLayout(target, frame, cx = null) {
     if (this.standalone) return;
     const classic = isClassicTerminal(target.terminal);
+    const mOpen = shared(MATRIX_OPEN_KEY);
+    const wantMatrix = Boolean(
+      mOpen && typeof mOpen === "object" && (!mOpen.tab || !target.tab || mOpen.tab === target.tab)
+    );
     const hasHud = Boolean(
       frame?.agent_hud &&
       ((frame.agent_hud.steps?.length || 0) > 0 ||
         (frame.agent_hud.mutated?.length || 0) > 0 ||
         (frame.agent_hud.net?.length || 0) > 0)
     );
-    const want = (classic || !target.isCometShell || target.isSplit)
+    const want = wantMatrix
+      ? "matrix"
+      : (classic || !target.isCometShell || target.isSplit)
       ? "tui"
       : target.isAgent ? (hasHud ? "agent" : "tui")
       : (target.isAlt || frame?.mode === "tui") ? "tui"
@@ -747,7 +784,24 @@ export default class CometTerm extends View {
 
     const nav = this.isNavigating();
     try {
-      if (want === "blocks") {
+      if (want === "matrix") {
+        run("layout.hide", { id: "ram-comet-blocks" });
+        run("layout.hide", { id: "ram-terminals" });
+        run("layout.show", { id: "ram-matrix" });
+        run("layout.resize", { id: "ram-matrix", weight: 1 });
+        if (!nav && !this.sidebarTookRecently()) {
+          run("matrix.focus", {});
+          cx?.timer?.after?.(60, () => {
+            if (this.alive && this.lastMode === "matrix" && !this.isNavigating() && !this.sidebarHasFocus()) {
+              try { run("matrix.focus", {}); } catch (_) {}
+            }
+          });
+        }
+      } else if (want === "blocks") {
+        if (prevMode === "matrix") {
+          run("layout.hide", { id: "ram-matrix" });
+          try { setShared(MATRIX_BAR_KEY, null); } catch (_) {}
+        }
         run("layout.show", { id: "ram-comet-blocks" });
         run("layout.resize", { id: "ram-comet-blocks", weight: 1 });
         run("layout.hide", { id: "ram-terminals" });
@@ -760,6 +814,10 @@ export default class CometTerm extends View {
           });
         }
       } else if (want === "tui") {
+        if (prevMode === "matrix") {
+          run("layout.hide", { id: "ram-matrix" });
+          try { setShared(MATRIX_BAR_KEY, null); } catch (_) {}
+        }
         if (prevMode !== "tui") {
           run("layout.hide", { id: "ram-comet-blocks" });
           run("layout.show", { id: "ram-terminals" });
@@ -767,6 +825,10 @@ export default class CometTerm extends View {
           if (!nav && !target.isSplit && target.pane) run("pane.focus", { pane: target.pane });
         }
       } else {
+        if (prevMode === "matrix") {
+          run("layout.hide", { id: "ram-matrix" });
+          try { setShared(MATRIX_BAR_KEY, null); } catch (_) {}
+        }
         run("layout.show", { id: "ram-comet-blocks" });
         run("layout.resize", { id: "ram-comet-blocks", px: 224 });
         run("layout.show", { id: "ram-terminals" });
@@ -3219,6 +3281,100 @@ export default class CometTerm extends View {
       this.openBlockInEditor(b, cx);
       return;
     }
+
+    if (ks === "enter") {
+      this.openBlockInMatrix(b, cx);
+      return;
+    }
+  }
+
+  openBlockInMatrix(b, cx) {
+    if (!b || !cx?.spawn) return;
+    const tgt = this.currentTarget();
+    const tid = tgt.terminal || this.lastTerm;
+    const tab = tgt.tab || focused()?.tab || "";
+    const cwd = this.frame?.cwd || tgt.cwd || home() || ".";
+    const cmd = blockFullCmd(b);
+    const editedStage = blockHasEditedStage(b);
+    this.flashBlock(b.id, "opening in Matrix...", cx);
+    cx.spawn(async c => {
+      let spoolPath = null;
+      if (tid) {
+        try {
+          const res = await exec(coreBin(), ["block-snapshot", "--terminal", tid, "--id", String(b.id)], { timeout: 3000 });
+          if (res?.code === 0 && res.stdout?.trim()) {
+            const ans = JSON.parse(res.stdout.trim());
+            if (ans?.kind === "block_snapshot" && ans.path) spoolPath = ans.path;
+          }
+        } catch (_) {}
+      }
+      if (!this.alive) return;
+      try {
+        setShared(MATRIX_OPEN_KEY, {
+          tab,
+          terminal: tid || "",
+          blockId: b.id,
+          mode: "block",
+          cmd,
+          cwd,
+          spoolPath,
+          editedStage,
+          startCollapsed: false,
+          at: Date.now(),
+        });
+      } catch (_) {}
+      this.checkTarget(c);
+      try { run("matrix.focus", {}); } catch (_) {}
+    });
+  }
+
+  applyMatrixDone(msg, cx, cxRun = null) {
+    if (!this.alive || !msg) return;
+    if (msg.tab) {
+      try { run("tab.select", { id: msg.tab }); } catch (_) {}
+    }
+    const bash = String(msg.bash ?? "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+    if (bash) {
+      this.pushUndo();
+      this.input = bash;
+      this.cursor = bash.length;
+      this.localSuggestions = [];
+      this.localSuggestIdx = null;
+      this.upIdx = -1;
+    }
+    this.focusedBlockId = null;
+    this.blockVisual = null;
+    const tgt = this.currentTarget();
+    this.lastMatrixOpen = false;
+    if (tgt.terminal) this.syncLayout(tgt, this.frame, cx);
+    this.syncHintBar();
+    this.focusSelf(cx);
+    if (msg.runNow && bash) {
+      this.runCommand(bash, cxRun || cx);
+    }
+    cx?.notify?.();
+  }
+
+  openScratchInMatrix(cx) {
+    const tgt = this.currentTarget();
+    const tab = tgt.tab || focused()?.tab || "";
+    const cwd = this.frame?.cwd || tgt.cwd || home() || ".";
+    try {
+      setShared(MATRIX_OPEN_KEY, {
+        tab,
+        terminal: tgt.terminal || this.lastTerm || "",
+        blockId: null,
+        mode: "scratch",
+        cmd: this.input.trim() || null,
+        cwd,
+        spoolPath: null,
+        editedStage: false,
+        startCollapsed: false,
+        at: Date.now(),
+      });
+    } catch (_) {}
+    this.checkTarget(cx);
+    try { run("matrix.focus", {}); } catch (_) {}
   }
 
   onScrollbarMove(e, cx) {
@@ -3262,9 +3418,14 @@ export default class CometTerm extends View {
   filesDragState() {
     if (this.lastMode !== "blocks") return null;
     const d = shared(FILES_DRAG_KEY);
-    if (!d || !Array.isArray(d.paths) || !d.paths.length) return null;
-    if (Date.now() - (Number(d.at) || 0) > 120000) return null;
-    return d;
+    if (d && Array.isArray(d.paths) && d.paths.length && Date.now() - (Number(d.at) || 0) <= 120000) {
+      return { ...d, _key: FILES_DRAG_KEY };
+    }
+    const md = shared(MATRIX_DRAG_KEY);
+    if (md && typeof md.path === "string" && md.path && Date.now() - (Number(md.at) || 0) <= 120000) {
+      return { paths: [md.path], at: md.at, fromX: md.fromX, fromY: md.fromY, _key: MATRIX_DRAG_KEY };
+    }
+    return null;
   }
 
   onFilesDragMove(e, cx) {
@@ -3274,7 +3435,7 @@ export default class CometTerm extends View {
       return;
     }
     if (e?.pressed_button !== "left") {
-      try { setShared(FILES_DRAG_KEY, null); } catch (_) {}
+      try { setShared(d._key || FILES_DRAG_KEY, null); } catch (_) {}
       if (this.fileDragOver) { this.fileDragOver = false; cx.notify(); }
       return;
     }
@@ -3304,7 +3465,7 @@ export default class CometTerm extends View {
     const hasCoords = Boolean(l && b && Number.isFinite(l.x) && Number.isFinite(l.y) && Number.isFinite(b.width) && Number.isFinite(b.height));
     const inside = hasCoords && l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height;
     if (hasCoords ? (moved && inside) : wasOver) {
-      try { setShared(FILES_DRAG_KEY, null); } catch (_) {}
+      try { setShared(d._key || FILES_DRAG_KEY, null); } catch (_) {}
       this.insertDroppedPaths(d.paths, cx);
     } else if (wasOver) {
       cx.notify();
@@ -4148,6 +4309,7 @@ export default class CometTerm extends View {
       .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(m.metaFs)
         .text_color(this.error ? RED : (activeDropNotice ? AMBER : DIM))
         .child(this.error ?? activeDropNotice ?? ""))
+      .when(!isHud && !this.standalone, el => el.child(iconBtn("ct-matrix", ICON.matrix, MUTED, CYAN, m, (_e, cx) => { cx.stop_propagation(); this.openScratchInMatrix(cx); })))
       .when(this.scrollY > 12, el => el.child(iconBtn("ct-latest", ICON.latest, AMBER, AMBER, m, (_e, cx) => { cx.stop_propagation(); this.scrollY = 0; cx.notify(); })))
       .when((f?.total_blocks ?? 0) > 0, el => el.child(iconBtn("ct-clr", ICON.clear, MUTED, RED, m, (_e, cx) => { cx.stop_propagation(); this.clearBlocks(); })));
 

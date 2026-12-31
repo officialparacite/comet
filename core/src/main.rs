@@ -198,6 +198,7 @@ fn work(args: &[String], json_errors: bool) -> Result<()> {
         Some("clear-blocks") => clear_blocks_cmd(rest, json_errors),
         Some("block-output") => block_output_cmd(rest, json_errors),
         Some("block-copy") => block_copy_cmd(rest, json_errors),
+        Some("block-snapshot") => block_snapshot_cmd(rest, json_errors),
         Some("block-filter") => block_filter_cmd(rest, json_errors),
         Some("block-edit") => block_edit_cmd(rest),
         Some("block-edit-push") => block_edit_push_cmd(rest, json_errors),
@@ -1058,6 +1059,124 @@ fn block_copy_cmd(args: &[String], json_errors: bool) -> Result<()> {
         "kind": "block_copy",
         "bytes": payload.len(),
         "lines": body_lines,
+        "truncated": truncated
+    }).to_string();
+    print_answer(&ans, json_errors)
+}
+
+/// Write a bounded 0600 tmpfs snapshot (max 1 MiB / 1,000 lines) of the active
+/// stage of a block (including `$EDITOR`-edited stages) for Matrix live preview.
+fn block_snapshot_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    const MAX_SNAP_BYTES: usize = 1024 * 1024;
+    const MAX_SNAP_LINES: usize = 1000;
+    const MAX_SNAP_FILES: usize = 32;
+
+    let usage = "comet-core block-snapshot --terminal T --id N [--out PATH]";
+    let (opts, _) = options(args, &["--terminal", "--id", "--out"], &[])?;
+    let (mut terminal, mut id, mut out_opt) = (None, None, None);
+    for (k, v) in opts {
+        match k.as_str() {
+            "--terminal" => terminal = Some(v),
+            "--id" => id = v.parse::<u64>().ok(),
+            "--out" => out_opt = Some(v),
+            _ => {}
+        }
+    }
+    let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
+    let id = id.ok_or_else(|| Error::new(Code::BadArgs, "--id is required").help(usage))?;
+
+    let sock = Paths::from_env().sock();
+    let prep_raw = proto::ask(&sock, &Request::BlockPipeInput { terminal: terminal.clone(), id }, Duration::from_secs(10))?;
+    let prep: serde_json::Value = serde_json::from_str(&prep_raw)
+        .map_err(|e| Error::new(Code::Io, format!("invalid pipe_input reply: {e}")))?;
+    if prep.get("kind").and_then(|v| v.as_str()) != Some("pipe_input") {
+        return print_answer(&prep_raw, json_errors);
+    }
+    let in_path = prep.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    if in_path.is_empty() {
+        return Err(Error::new(Code::Io, "missing pipe input path"));
+    }
+    let _in_guard = TempFileGuard(Some(PathBuf::from(&in_path)));
+
+    let snap_dir = std::env::var("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("/tmp"))
+        .join("comet-matrix-snapshots");
+    std::fs::create_dir_all(&snap_dir).map_err(|e| Error::new(Code::Io, format!("create snapshot dir: {e}")))?;
+    let _ = std::fs::set_permissions(&snap_dir, std::fs::Permissions::from_mode(0o700));
+    if let Ok(rd) = std::fs::read_dir(&snap_dir) {
+        let mut files: Vec<(std::time::SystemTime, PathBuf)> = rd
+            .flatten()
+            .filter_map(|e| {
+                let p = e.path();
+                p.is_file().then(|| {
+                    let t = e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+                    (t, p)
+                })
+            })
+            .collect();
+        if files.len() >= MAX_SNAP_FILES {
+            files.sort_by_key(|(t, _)| *t);
+            let excess = files.len() - (MAX_SNAP_FILES - 1);
+            for (_, old) in files.into_iter().take(excess) {
+                let _ = std::fs::remove_file(old);
+            }
+        }
+    }
+
+    let safe_tid: String = terminal.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect();
+    let out_path = match out_opt {
+        Some(p) if !p.trim().is_empty() => PathBuf::from(p),
+        _ => snap_dir.join(format!("snap-{}-{}.txt", if safe_tid.is_empty() { "t" } else { &safe_tid }, id)),
+    };
+    if let Some(parent) = out_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+
+    let src = std::fs::File::open(&in_path).map_err(|e| Error::new(Code::Io, format!("open snapshot input: {e}")))?;
+    let mut br = BufReader::with_capacity(64 * 1024, src);
+    let mut buf = Vec::with_capacity(64 * 1024);
+    let mut line_buf = Vec::new();
+    let mut lines: usize = 0;
+    let mut truncated = false;
+    loop {
+        line_buf.clear();
+        let n = br.read_until(b'\n', &mut line_buf).unwrap_or(0);
+        if n == 0 {
+            break;
+        }
+        if lines >= MAX_SNAP_LINES || buf.len().saturating_add(line_buf.len()) > MAX_SNAP_BYTES {
+            truncated = true;
+            break;
+        }
+        buf.extend_from_slice(&line_buf);
+        lines += 1;
+    }
+
+    let tmp_path = out_path.with_extension(format!("tmp.{}", std::process::id()));
+    {
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&tmp_path)
+            .map_err(|e| Error::new(Code::Io, format!("create snapshot file: {e}")))?;
+        f.write_all(&buf).map_err(|e| Error::new(Code::Io, format!("write snapshot: {e}")))?;
+    }
+    std::fs::rename(&tmp_path, &out_path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp_path);
+        Error::new(Code::Io, format!("rename snapshot: {e}"))
+    })?;
+
+    let ans = json!({
+        "comet": 1,
+        "kind": "block_snapshot",
+        "path": out_path.to_string_lossy(),
+        "bytes": buf.len(),
+        "lines": lines,
         "truncated": truncated
     }).to_string();
     print_answer(&ans, json_errors)

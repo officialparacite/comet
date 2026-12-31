@@ -40,6 +40,7 @@ export const ICON = {
   clear: "mods/comet/icons/broom.svg",
   expand: "mods/comet/icons/expand.svg",
   latest: "mods/comet-term/icons/latest.svg",
+  matrix: "mods/matrix/icons/matrix.svg",
 };
 
 export const BLOCK_PAD_L = 14;
@@ -58,6 +59,10 @@ export const COMET_TERM_BAR = "comet.term.bar";
 export const COMET_TERM_ACTIVE = "comet.term.active";
 export const NAV_SPACE_KEY = "navigate.space";
 export const FILES_DRAG_KEY = "ram.files.drag";
+export const MATRIX_OPEN_KEY = "matrix.open";
+export const MATRIX_DONE_KEY = "matrix.done";
+export const MATRIX_DRAG_KEY = "ram.matrix.drag";
+export const MATRIX_BAR_KEY = "matrix.bar";
 export const FILES_BAR_KEY = "ram.files.bar";
 export const RIFT_BAR_KEY = "ram.rift.bar";
 export const KB_TOOK_KEY = "ram.kb.took";
