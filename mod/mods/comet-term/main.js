@@ -3439,6 +3439,8 @@ export default class CometTerm extends View {
       this.pushUndo();
       this.input = bash;
       this.cursor = bash.length;
+      this.viMode = "insert";
+      this.viOp = null;
       this.localSuggestions = [];
       this.localSuggestIdx = null;
       this.upIdx = -1;
@@ -3450,6 +3452,11 @@ export default class CometTerm extends View {
     if (tgt.terminal) this.syncLayout(tgt, this.frame, cx);
     this.syncHintBar();
     this.focusSelf(cx);
+    cx?.timer?.after?.(45, c2 => {
+      if (this.alive && this.lastMode === "blocks" && !this.lastMatrixOpen && !this.isNavigating()) {
+        this.focusSelf(c2);
+      }
+    });
     if (msg.runNow && bash) {
       this.runCommand(bash, cxRun || cx);
     }
