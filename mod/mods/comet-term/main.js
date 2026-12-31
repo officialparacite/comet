@@ -17,7 +17,7 @@ import {
   BLOCK_PAD_L, BLOCK_PAD_R, GRID_PITCH, BLOCK_GAP, SUGGEST_MAX_ROWS,
   HIST_MAX_ROWS, MAX_PROMPT_LINES, WINDOW_SIZE, WINDOW_PREFETCH, MAX_LINE_WINDOWS,
   CLASSIC_MAP_KEY, COMET_TERM_BAR, COMET_TERM_ACTIVE, KEY_CONTEXT,
-  NAV_SPACE_KEY, FILES_DRAG_KEY, MATRIX_OPEN_KEY, MATRIX_DONE_KEY, MATRIX_DRAG_KEY, MATRIX_BAR_KEY,
+  NAV_SPACE_KEY, FILES_DRAG_KEY, MATRIX_OPEN_KEY, MATRIX_DONE_KEY, MATRIX_DRAG_KEY, MATRIX_BAR_KEY, MATRIX_TERM_BLOCKS_KEY,
   FILES_BAR_KEY, RIFT_BAR_KEY, KB_TOOK_KEY,
   KEYS_BOUND_KEY, MAX_DRAFTS, BINDINGS,
   col, alpha, mix, cachedPath, coreBin, isClassicTerminal, shortCwd, absPath,
@@ -55,6 +55,8 @@ export default class CometTerm extends View {
     this.focusedBlockId = null;
     this.hoveredSb = null;
     this.sbDrag = null;
+    this.blockDrag = null;
+    this.lastBlocksSig = "";
     this.fileDragOver = false;
     this.dropNotice = null;
     this._lastDropAt = 0;
@@ -346,6 +348,9 @@ export default class CometTerm extends View {
     this.focusedBlockId = null;
     this.hoveredSb = null;
     this.sbDrag = null;
+    this.blockDrag = null;
+    this.lastBlocksSig = "";
+    try { setShared(MATRIX_TERM_BLOCKS_KEY, null); } catch (_) {}
     this.fileDragOver = false;
     this.dropNotice = null;
     this.wasNavigating = false;
@@ -928,6 +933,7 @@ export default class CometTerm extends View {
     this.frame = next;
     this.seq = next.seq ?? this.seq;
     this.error = null;
+    this.publishTerminalBlocks(next, tgt);
 
     if (this.pendingFocusBlock && this.pendingFocusBlock.tid === tgt.terminal && liveIds.has(String(this.pendingFocusBlock.bid))) {
       const { bid: pbid, jumpBottom = true } = this.pendingFocusBlock;
@@ -3296,6 +3302,7 @@ export default class CometTerm extends View {
     const cwd = this.frame?.cwd || tgt.cwd || home() || ".";
     const cmd = blockFullCmd(b);
     const editedStage = blockHasEditedStage(b);
+    this.publishTerminalBlocks(this.frame, tgt);
     this.flashBlock(b.id, "opening in Matrix...", cx);
     cx.spawn(async c => {
       let spoolPath = null;
@@ -3326,6 +3333,100 @@ export default class CometTerm extends View {
       this.checkTarget(c);
       try { run("matrix.focus", {}); } catch (_) {}
     });
+  }
+
+  publishTerminalBlocks(frame, tgt) {
+    if (this.standalone || !frame) return;
+    const raw = (frame.blocks ?? []).filter(b => !b.running && String(b.cmd || "").trim());
+    const recent = raw.slice(-16);
+    const tid = tgt?.terminal || this.lastTerm || "";
+    const tab = tgt?.tab || focused()?.tab || "";
+    const cwd = frame.cwd || tgt?.cwd || home() || ".";
+    const items = recent.map(b => ({
+      id: b.id,
+      cmd: blockFullCmd(b),
+      cwd: b.cwd || cwd,
+      exit_code: b.exit_code ?? 0,
+      total_lines: b.total_lines ?? (b.body?.lines?.length || 0),
+      total_bytes: b.total_bytes ?? 0,
+      spool_path: b.spool_path || null,
+      terminal: tid,
+    }));
+    const sig = `${tid}:${tab}:${items.map(x => `${x.id}:${x.cmd.length}:${x.total_lines}`).join(",")}`;
+    if (sig === this.lastBlocksSig) return;
+    this.lastBlocksSig = sig;
+    try {
+      setShared(MATRIX_TERM_BLOCKS_KEY, { terminal: tid, tab, cwd, blocks: items, at: Date.now() });
+    } catch (_) {}
+  }
+
+  startBlockDrag(b, e, cx) {
+    if (!b || b.running) return;
+    const px = Number(e?.position?.x ?? 0), py = Number(e?.position?.y ?? 0);
+    const cmd = blockFullCmd(b);
+    const firstWord = (cmd.trim().split(/\s+/)[0] || "block").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 18) || "block";
+    const name = `${firstWord}-${b.id}.sh`;
+    this.blockDrag = { b, cmd, name, startX: px, startY: py, moved: false, staging: false, path: null };
+    cx.notify();
+  }
+
+  onBlockDragMove(e, cx) {
+    const d = this.blockDrag;
+    if (!d) return;
+    if (e?.pressed_button !== "left") {
+      this.endBlockDrag(e, cx, true);
+      return;
+    }
+    const px = Number(e?.position?.x ?? 0), py = Number(e?.position?.y ?? 0);
+    if (!d.moved && Math.hypot(px - d.startX, py - d.startY) >= 6) {
+      d.moved = true;
+      if (!d.staging) {
+        d.staging = true;
+        const safeName = d.name;
+        const body = `#!/usr/bin/env bash\n${d.cmd.trim()}\n`;
+        const fromX = d.startX, fromY = d.startY, bid = d.b.id;
+        cx.spawn(async c => {
+          const sh = 'dir="${XDG_RUNTIME_DIR:-/tmp}/comet-shell"; mkdir -p "$dir"; out="$dir/drag-block-$1.sh"; printf "%s" "$2" > "$out" && chmod 0755 "$out" && printf "%s" "$out"';
+          const r = await exec("bash", ["-c", sh, "_", String(bid), body], { timeout: 2500 });
+          if (!this.alive || !this.blockDrag || this.blockDrag.b.id !== bid) return;
+          if (r?.code === 0 && r.stdout?.trim()) {
+            const path = r.stdout.trim();
+            this.blockDrag.path = path;
+            try {
+              setShared(MATRIX_DRAG_KEY, {
+                path,
+                name: safeName,
+                at: Date.now(),
+                fromX,
+                fromY,
+                source: "comet-block",
+              });
+            } catch (_) {}
+            c.notify();
+          }
+        });
+      }
+      cx.notify();
+    }
+  }
+
+  endBlockDrag(_e, cx, cancelled = false) {
+    const d = this.blockDrag;
+    if (!d) return;
+    this.blockDrag = null;
+    if (!d.moved && !cancelled) {
+      this.openBlockInMatrix(d.b, cx);
+    } else {
+      const at = shared(MATRIX_DRAG_KEY)?.at;
+      if (at && shared(MATRIX_DRAG_KEY)?.source === "comet-block") {
+        cx.timer?.after?.(80, () => {
+          if (shared(MATRIX_DRAG_KEY)?.at === at) {
+            try { setShared(MATRIX_DRAG_KEY, null); } catch (_) {}
+          }
+        });
+      }
+    }
+    cx.notify();
   }
 
   applyMatrixDone(msg, cx, cxRun = null) {
@@ -3422,7 +3523,7 @@ export default class CometTerm extends View {
       return { ...d, _key: FILES_DRAG_KEY };
     }
     const md = shared(MATRIX_DRAG_KEY);
-    if (md && typeof md.path === "string" && md.path && Date.now() - (Number(md.at) || 0) <= 120000) {
+    if (md && md.source !== "comet-block" && typeof md.path === "string" && md.path && Date.now() - (Number(md.at) || 0) <= 120000) {
       return { paths: [md.path], at: md.at, fromX: md.fromX, fromY: md.fromY, _key: MATRIX_DRAG_KEY };
     }
     return null;
@@ -3895,6 +3996,14 @@ export default class CometTerm extends View {
                 return el.child(pill(`ct-foc-${b.id}`, visInfo.count > 0 ? `${clampedCur + 1}/${visInfo.count}` : "BLOCK", c, m));
               })
               .when(b.running, el => el.child(pill(`ct-stop-${b.id}`, "■ Stop", RED, m, (_e, cx) => { cx.stop_propagation(); this.stopBlock(b); })))
+              .when(!b.running && !this.standalone, el => el.child(
+                h_flex().id(`ct-mx-${b.id}`).flex_none().size(m.pillH).rounded(5).items_center().justify_center()
+                  .bg(mix(CARD_BG, CYAN, 0.14)).border(1).border_color(alpha(CYAN, 0.45))
+                  .cursor_grab().hover(st => st.bg(mix(CARD_BG, CYAN, 0.28)).border_color(alpha(CYAN, 0.85)))
+                  .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.startBlockDrag(b, e, cx); })
+                  .on_click((_e, cx) => { cx.stop_propagation(); })
+                  .child(svg(ICON.matrix).size(Math.round(m.bodyFs * 0.9)).text_color(CYAN))
+              ))
               .child(iconBtn(`ct-exp-${b.id}`, ICON.expand, isExpanded ? CYAN : MUTED, CYAN, m, (_e, cx) => { cx.stop_propagation(); this.toggleBlockFullscreen(b.id, cx); }))
               .when(!b.running, el => {
                 const done = this.copiedId === b.id;
@@ -4367,14 +4476,16 @@ export default class CometTerm extends View {
       .on_action("comet_term.shift_tab", (_e, cx) => this.onTab(-1, cx))
       .on_key_down((e, cx) => this.onKey(e, cx))
       .on_drop((e, cx) => this.insertDroppedPaths(e?.paths ?? [], cx))
-      .when(Boolean(this.sbDrag) || Boolean(fdrag), el => el
+      .when(Boolean(this.sbDrag) || Boolean(fdrag) || Boolean(this.blockDrag), el => el
         .on_window_mouse_move((e, cx) => {
           this.onScrollbarMove(e, cx);
           this.onFilesDragMove(e, cx);
+          this.onBlockDragMove(e, cx);
         })
         .on_window_mouse_up("left", (e, cx) => {
           this.endScrollbarDrag(cx);
           this.onFilesDragUp(e, cx);
+          this.endBlockDrag(e, cx);
         })
       )
       .on_size_change((sz, cx) => {
@@ -4407,6 +4518,12 @@ export default class CometTerm extends View {
           .when(Boolean(histEl), el => el.child(histEl))
           .when(Boolean(filesEl), el => el.child(filesEl))
           .when(Boolean(suggestEl), el => el.child(suggestEl))
+          .when(Boolean(this.blockDrag?.moved), el => el.child(
+            div().id("ct-blk-drag-pill").absolute().right(18).top(12).px(12).py(6).rounded(7)
+              .bg("#0a1912f0").border(1.5).border_color(GREEN)
+              .text_size(m.bodyFs).font_weight(600).text_color(GREEN)
+              .child(`↗ Drop on Files → ${this.blockDrag.name}`)
+          ))
       )
       .when(!isHud, el => el.child(this.renderPromptBar(tgt, m, anyRunning, cx)));
   }

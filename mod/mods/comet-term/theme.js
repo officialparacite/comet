@@ -63,6 +63,7 @@ export const MATRIX_OPEN_KEY = "matrix.open";
 export const MATRIX_DONE_KEY = "matrix.done";
 export const MATRIX_DRAG_KEY = "ram.matrix.drag";
 export const MATRIX_BAR_KEY = "matrix.bar";
+export const MATRIX_TERM_BLOCKS_KEY = "comet.term.blocks";
 export const FILES_BAR_KEY = "ram.files.bar";
 export const RIFT_BAR_KEY = "ram.rift.bar";
 export const KB_TOOK_KEY = "ram.kb.took";
