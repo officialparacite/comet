@@ -8,7 +8,7 @@ import { View, div, svg, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import {
   props, shared, setShared, run, exec, home, focused, panes, spaces, nextCommand,
-  window as hostWindow, checking,
+  closeOverlay, window as hostWindow, checking,
 } from "herdr";
 import {
   BG, HEADER_BG, HEADER_LINE, CARD_BG, TILE_BG, RAISED, FRAME_STROKE,
@@ -701,6 +701,14 @@ export default class CometTerm extends View {
       this.applyMatrixDone(mDone, cx);
     }
     if (!tgt.terminal) {
+      if (this.lastMode === "matrix") {
+        try { run("layout.hide", { id: "ram-matrix" }); } catch (_) {}
+        try { setShared(MATRIX_BAR_KEY, null); } catch (_) {}
+        try {
+          const nv = shared("matrix.nvim.state");
+          if (nv?.overlayId) closeOverlay(nv.overlayId);
+        } catch (_) {}
+      }
       this.lastMode = null;
       this.syncHintBar();
       return;
@@ -843,6 +851,10 @@ export default class CometTerm extends View {
         if (prevMode === "matrix") {
           run("layout.hide", { id: "ram-matrix" });
           try { setShared(MATRIX_BAR_KEY, null); } catch (_) {}
+          try {
+            const nv = shared("matrix.nvim.state");
+            if (nv?.overlayId) closeOverlay(nv.overlayId);
+          } catch (_) {}
         }
         run("layout.show", { id: "ram-comet-blocks" });
         run("layout.resize", { id: "ram-comet-blocks", weight: 1 });
@@ -859,6 +871,10 @@ export default class CometTerm extends View {
         if (prevMode === "matrix") {
           run("layout.hide", { id: "ram-matrix" });
           try { setShared(MATRIX_BAR_KEY, null); } catch (_) {}
+          try {
+            const nv = shared("matrix.nvim.state");
+            if (nv?.overlayId) closeOverlay(nv.overlayId);
+          } catch (_) {}
         }
         if (prevMode !== "tui") {
           run("layout.hide", { id: "ram-comet-blocks" });
@@ -870,6 +886,10 @@ export default class CometTerm extends View {
         if (prevMode === "matrix") {
           run("layout.hide", { id: "ram-matrix" });
           try { setShared(MATRIX_BAR_KEY, null); } catch (_) {}
+          try {
+            const nv = shared("matrix.nvim.state");
+            if (nv?.overlayId) closeOverlay(nv.overlayId);
+          } catch (_) {}
         }
         run("layout.show", { id: "ram-comet-blocks" });
         run("layout.resize", { id: "ram-comet-blocks", px: 224 });
