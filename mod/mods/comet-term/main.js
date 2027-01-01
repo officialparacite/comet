@@ -129,6 +129,7 @@ export default class CometTerm extends View {
     this.suggestTail = "";
     this.suggestRowOffset = 0;
     this.seenSuggestSeq = 0;
+    this.matrixStages = new Map();
     this.keysBound = false;
     this._lastHintJson = "null";
     this._lastActive = false;
@@ -196,6 +197,10 @@ export default class CometTerm extends View {
       const blocks = this.frame?.blocks ?? [];
       const b = Number.isFinite(bid) ? this.blockById(bid) : blocks[blocks.length - 1];
       if (b) this.openBlockInMatrix(b, cxShim);
+      return;
+    }
+    if (msg.op === "open-matrix-prompt") {
+      this.openScratchInMatrix(cxShim);
       return;
     }
     if (msg.op === "block-edit-done") {
@@ -377,6 +382,8 @@ export default class CometTerm extends View {
     this.histItems = [];
     this.filesItems = [];
     this.localSuggestions = [];
+    try { this.matrixStages?.clear?.(); } catch (_) {}
+    this.matrixStages = null;
     try { this.handle?.release?.(); } catch (_) {}
   }
 
@@ -3411,11 +3418,41 @@ export default class CometTerm extends View {
     const tid = tgt.terminal || this.lastTerm;
     const tab = tgt.tab || focused()?.tab || "";
     const cwd = this.frame?.cwd || tgt.cwd || home() || ".";
+    const curStage = Number(b.pipe_stage || 0);
+    const stageKey = `${tid || ""}:${b.id}:${curStage}`;
+    const existingStage = this.matrixStages?.get(stageKey) || null;
     const cmd = blockFullCmd(b);
     const editedStage = blockHasEditedStage(b);
     this.publishTerminalBlocks(this.frame, tgt);
     this.flashBlock(b.id, "opening in Matrix...", cx);
     cx.spawn(async c => {
+      if (existingStage) {
+        try {
+          setShared(MATRIX_OPEN_KEY, {
+            tab,
+            terminal: tid || "",
+            blockId: b.id,
+            mode: "container",
+            sessionId: existingStage.sessionId,
+            cmd: existingStage.baseCmd || cmd,
+            cwd,
+            spoolPath: existingStage.baseSpoolPath || null,
+            stage: existingStage.baseStage ?? Math.max(0, curStage - 1),
+            editStage: curStage,
+            baseStage: existingStage.baseStage ?? Math.max(0, curStage - 1),
+            exitCode: b.exit_code ?? 0,
+            totalLines: b.total_lines ?? 0,
+            editedStage,
+            startCollapsed: false,
+            resume: true,
+            at: Date.now(),
+          });
+        } catch (_) {}
+        this.checkTarget(c);
+        try { run("matrix.focus", {}); } catch (_) {}
+        return;
+      }
+
       let spoolPath = null;
       if (tid) {
         try {
@@ -3427,17 +3464,25 @@ export default class CometTerm extends View {
         } catch (_) {}
       }
       if (!this.alive) return;
+      const sid = `cnt-${tid || "t"}-${b.id}-s${curStage}`;
       try {
         setShared(MATRIX_OPEN_KEY, {
           tab,
           terminal: tid || "",
           blockId: b.id,
-          mode: "block",
+          mode: "container",
+          sessionId: sid,
           cmd,
           cwd,
           spoolPath,
+          stage: curStage,
+          editStage: null,
+          baseStage: curStage,
+          exitCode: b.exit_code ?? 0,
+          totalLines: b.total_lines ?? 0,
           editedStage,
           startCollapsed: false,
+          resume: false,
           at: Date.now(),
         });
       } catch (_) {}
@@ -3546,6 +3591,63 @@ export default class CometTerm extends View {
       try { run("tab.select", { id: msg.tab }); } catch (_) {}
     }
     const bash = String(msg.bash ?? "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+    const tgt = this.currentTarget();
+    this.lastMatrixOpen = false;
+    if (tgt.terminal) this.syncLayout(tgt, this.frame, cx);
+    this.syncHintBar();
+
+    // Container mode: push (or replace when re-editing) an H/L pipe stage right onto the origin Container!
+    if (msg.mode === "container" && msg.blockId != null) {
+      const tid = msg.terminal || tgt.terminal || this.lastTerm || "";
+      const bid = Number(msg.blockId);
+      if (bash && tid && Number.isFinite(bid)) {
+        this.focusedBlockId = bid;
+        this.flashBlock(bid, "applying Matrix stage...", cx);
+        const runner = cxRun || cx;
+        if (runner?.spawn) {
+          runner.spawn(async c => {
+            try {
+              if (msg.editStage != null && Number(msg.editStage) > 0) {
+                await exec(coreBin(), [
+                  "block-pipe-clear", "--terminal", tid, "--id", String(bid),
+                  "--expected-stage", String(Number(msg.editStage)),
+                ], { timeout: 2500 });
+              }
+              const res = await exec(coreBin(), [
+                "block-pipe", "--terminal", tid, "--id", String(bid), "--cmd", bash,
+              ], { timeout: 8000 });
+              if (!this.alive) return;
+              const ans = res?.stdout?.trim() ? (() => { try { return JSON.parse(res.stdout.trim()); } catch (_) { return null; } })() : null;
+              if (res?.code === 0 && ans?.kind === "pipe_stage") {
+                const newStage = Number(ans.pipe_stage || 1);
+                if (this.matrixStages) {
+                  if (this.matrixStages.size >= 64) {
+                    const first = this.matrixStages.keys().next().value;
+                    if (first !== undefined) this.matrixStages.delete(first);
+                  }
+                  this.matrixStages.set(`${tid}:${bid}:${newStage}`, {
+                    sessionId: msg.sessionId || `cnt-${tid}-${bid}-s${msg.baseStage ?? 0}`,
+                    baseSpoolPath: msg.baseSpoolPath || "",
+                    baseCmd: msg.baseCmd || "",
+                    baseStage: msg.baseStage ?? 0,
+                  });
+                }
+                this.bstate.clearBlock(bid);
+                this.flashBlock(bid, `stage ${newStage}/${ans.pipe_total || newStage} · H/L`, c);
+              } else {
+                this.flashBlock(bid, ans?.message || res?.stderr?.trim() || "stage failed", c);
+              }
+            } catch (_) {}
+            this.focusSelf(c);
+            c.notify();
+          });
+        }
+      }
+      this.focusSelf(cx);
+      cx?.notify?.();
+      return;
+    }
+
     if (bash) {
       this.pushUndo();
       this.input = bash;
@@ -3558,10 +3660,6 @@ export default class CometTerm extends View {
     }
     this.focusedBlockId = null;
     this.blockVisual = null;
-    const tgt = this.currentTarget();
-    this.lastMatrixOpen = false;
-    if (tgt.terminal) this.syncLayout(tgt, this.frame, cx);
-    this.syncHintBar();
     this.focusSelf(cx);
     cx?.timer?.after?.(45, c2 => {
       if (this.alive && this.lastMode === "blocks" && !this.lastMatrixOpen && !this.isNavigating()) {
@@ -3578,6 +3676,7 @@ export default class CometTerm extends View {
     const tgt = this.currentTarget();
     const tab = tgt.tab || focused()?.tab || "";
     const cwd = this.frame?.cwd || tgt.cwd || home() || ".";
+    this.publishTerminalBlocks(this.frame, tgt);
     try {
       setShared(MATRIX_OPEN_KEY, {
         tab,
@@ -4705,6 +4804,15 @@ export default class CometTerm extends View {
           .when(isMulti, el => el.child(pill("ct-ml-badge", `${lines.length}L`, AMBER, m)))
           .when(isNormal, el => el.child(pill("ct-vi-mode", this.viOp ? `NORMAL · ${this.viOp}` : "NORMAL", CYAN, m)))
           .when(anyRunning, el => el.child(div().text_size(m.metaFs).text_color(AMBER).child("running · ^c stop")))
+          .when(!this.standalone, el =>
+            el.child(
+              div().id("ct-prompt-matrix").px(5).py(2).rounded(4)
+                .bg(alpha(CYAN, 0.1)).border(1).border_color(alpha(CYAN, 0.34))
+                .flex().items_center().justify_center().cursor_pointer()
+                .on_mouse_down("left", (e, cx) => { e?.stop_propagation?.(); cx.stop_propagation(); this.openScratchInMatrix(cx); })
+                .child(svg(ICON.matrix).size(Math.max(12, Math.round(m.bodyFs * 0.9))).text_color(CYAN))
+            )
+          )
       )
       .child(
         v_flex().w_full().flex_1().min_h(0).justify_center().overflow_hidden()
@@ -4806,7 +4914,6 @@ export default class CometTerm extends View {
       .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(m.metaFs)
         .text_color(this.error ? RED : (activeDropNotice ? AMBER : DIM))
         .child(this.error ?? activeDropNotice ?? ""))
-      .when(!isHud && !this.standalone, el => el.child(iconBtn("ct-matrix", ICON.matrix, MUTED, CYAN, m, (_e, cx) => { cx.stop_propagation(); this.openScratchInMatrix(cx); })))
       .when(this.scrollY > 12, el => el.child(iconBtn("ct-latest", ICON.latest, AMBER, AMBER, m, (_e, cx) => { cx.stop_propagation(); this.scrollY = 0; cx.notify(); })))
       .when((f?.total_blocks ?? 0) > 0, el => el.child(iconBtn("ct-clr", ICON.clear, MUTED, RED, m, (_e, cx) => { cx.stop_propagation(); this.clearBlocks(); })));
 
