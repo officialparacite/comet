@@ -6,7 +6,7 @@ import {
 } from "./theme.js";
 
 const isWordChar = ch => Boolean(ch && /[A-Za-z0-9_]/.test(ch));
-const isSpace = ch => Boolean(ch && /\s/.test(ch));
+export const isSpace = ch => Boolean(ch && /\s/.test(ch));
 const charClass = ch => isSpace(ch) ? 0 : isWordChar(ch) ? 1 : 2;
 
 export function viNextWord(v, at, big = false) {
@@ -89,7 +89,7 @@ export function wordFwd(v, at) {
 }
 
 export function shellQuoteIfNeeded(text) {
-  if (!/[\s'"()&;$`<>|#[\]]/.test(text)) return text;
+  if (!/[\s'"()&;$`<>|#[\]*?{}\!~]/.test(text)) return text;
   return "'" + text.replace(/'/g, "'\\''") + "'";
 }
 

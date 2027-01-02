@@ -405,12 +405,13 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
     use std::process::{Command, Stdio};
     use std::sync::{Arc, Condvar, Mutex};
 
-    let usage = "comet-core block-pipe --terminal T --id N --cmd <pipeline> [--expected-stage S]";
-    let (opts, _) = options(args, &["--terminal", "--id", "--cmd", "--expected-stage"], &[])?;
+    let usage = "comet-core block-pipe --terminal T --id N --cmd <pipeline> [--expected-stage S] [--replace-stage S]";
+    let (opts, _) = options(args, &["--terminal", "--id", "--cmd", "--expected-stage", "--replace-stage"], &[])?;
     let mut terminal = None;
     let mut id: Option<u64> = None;
     let mut cmd = None;
     let mut expected_stage: Option<usize> = None;
+    let mut replace_stage: Option<usize> = None;
     for (k, v) in opts {
         if k == "--terminal" {
             terminal = Some(v);
@@ -420,6 +421,8 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
             cmd = Some(v);
         } else if k == "--expected-stage" {
             expected_stage = v.parse::<usize>().ok();
+        } else if k == "--replace-stage" {
+            replace_stage = v.parse::<usize>().ok().filter(|&r| r > 0);
         }
     }
     let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
@@ -427,8 +430,11 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let cmd = cmd.filter(|s| !s.trim().is_empty())
         .ok_or_else(|| Error::new(Code::BadArgs, "--cmd is required").help(usage))?;
 
+    let input_stage = replace_stage.map(|r| r - 1);
+    let effective_expected = expected_stage.or(replace_stage);
+
     let sock = Paths::from_env().sock();
-    let prep_raw = proto::ask(&sock, &Request::BlockPipeInput { terminal: terminal.clone(), id }, Duration::from_secs(10))?;
+    let prep_raw = proto::ask(&sock, &Request::BlockPipeInput { terminal: terminal.clone(), id, stage: input_stage }, Duration::from_secs(10))?;
     let prep: serde_json::Value = serde_json::from_str(&prep_raw)
         .map_err(|e| Error::new(Code::Io, format!("invalid pipe_input reply: {e}")))?;
     if prep.get("kind").and_then(|v| v.as_str()) != Some("pipe_input") {
@@ -700,7 +706,8 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
             edited: false,
             diff_added: 0,
             diff_removed: 0,
-            expected_stage,
+            expected_stage: effective_expected,
+            replace_stage,
         },
         Duration::from_secs(5),
     )?;
@@ -714,7 +721,9 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
     print_answer(&ans, json_errors)
 }
 
-fn run_bounded_cmd(mut cmd: std::process::Command, timeout: Duration, max_bytes: usize) -> Result<(i32, Vec<u8>, Vec<u8>, bool, usize)> {
+type BoundedCmdOut = (i32, Vec<u8>, Vec<u8>, bool, usize);
+
+fn run_bounded_cmd(mut cmd: std::process::Command, timeout: Duration, max_bytes: usize) -> Result<BoundedCmdOut> {
     use std::io::Read;
     use std::process::Stdio;
     use std::sync::{Arc, Condvar, Mutex};
@@ -872,7 +881,7 @@ fn block_copy_cmd(args: &[String], json_errors: bool) -> Result<()> {
     };
 
     let sock = Paths::from_env().sock();
-    let prep_raw = proto::ask(&sock, &Request::BlockPipeInput { terminal, id }, Duration::from_secs(10))?;
+    let prep_raw = proto::ask(&sock, &Request::BlockPipeInput { terminal, id, stage: None }, Duration::from_secs(10))?;
     let prep: serde_json::Value = serde_json::from_str(&prep_raw)
         .map_err(|e| Error::new(Code::Io, format!("invalid pipe_input reply: {e}")))?;
     if prep.get("kind").and_then(|v| v.as_str()) != Some("pipe_input") {
@@ -928,7 +937,7 @@ fn block_copy_cmd(args: &[String], json_errors: bool) -> Result<()> {
                 for b_idx in cur_idx..cur_idx.saturating_add(pending_empty) {
                     if wants(b_idx) {
                         if picked > 0 {
-                            if out.len() + 1 <= MAX_CLIP_BYTES {
+                            if out.len() < MAX_CLIP_BYTES {
                                 out.push(b'\n');
                             } else {
                                 truncated = true;
@@ -1073,13 +1082,14 @@ fn block_snapshot_cmd(args: &[String], json_errors: bool) -> Result<()> {
     const MAX_SNAP_LINES: usize = 1000;
     const MAX_SNAP_FILES: usize = 32;
 
-    let usage = "comet-core block-snapshot --terminal T --id N [--out PATH]";
-    let (opts, _) = options(args, &["--terminal", "--id", "--out"], &[])?;
-    let (mut terminal, mut id, mut out_opt) = (None, None, None);
+    let usage = "comet-core block-snapshot --terminal T --id N [--stage S] [--out PATH]";
+    let (opts, _) = options(args, &["--terminal", "--id", "--stage", "--out"], &[])?;
+    let (mut terminal, mut id, mut stage_opt, mut out_opt) = (None, None, None, None);
     for (k, v) in opts {
         match k.as_str() {
             "--terminal" => terminal = Some(v),
             "--id" => id = v.parse::<u64>().ok(),
+            "--stage" => stage_opt = v.parse::<usize>().ok(),
             "--out" => out_opt = Some(v),
             _ => {}
         }
@@ -1088,22 +1098,43 @@ fn block_snapshot_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let id = id.ok_or_else(|| Error::new(Code::BadArgs, "--id is required").help(usage))?;
 
     let sock = Paths::from_env().sock();
-    let prep_raw = proto::ask(&sock, &Request::BlockPipeInput { terminal: terminal.clone(), id }, Duration::from_secs(10))?;
+    let prep_raw = proto::ask(&sock, &Request::BlockPipeInput { terminal: terminal.clone(), id, stage: stage_opt }, Duration::from_secs(10))?;
     let prep: serde_json::Value = serde_json::from_str(&prep_raw)
         .map_err(|e| Error::new(Code::Io, format!("invalid pipe_input reply: {e}")))?;
     if prep.get("kind").and_then(|v| v.as_str()) != Some("pipe_input") {
         return print_answer(&prep_raw, json_errors);
     }
+    let actual_stage = prep.get("stage").and_then(|v| v.as_u64()).unwrap_or(0);
     let in_path = prep.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string();
     if in_path.is_empty() {
         return Err(Error::new(Code::Io, "missing pipe input path"));
     }
     let _in_guard = TempFileGuard(Some(PathBuf::from(&in_path)));
 
-    let snap_dir = std::env::var("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("/tmp"))
-        .join("comet-matrix-snapshots");
+    // Use UID-scoped comet-shell runtime dir (0700) and sweep stale drag-block-*.sh files
+    let rt_dir = comet_core::blocks::shell_runtime_dir();
+    if let Ok(rd) = std::fs::read_dir(&rt_dir) {
+        let now = std::time::SystemTime::now();
+        for ent in rd.flatten() {
+            let p = ent.path();
+            if p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("drag-block-") && n.ends_with(".sh"))
+            {
+                let stale = ent
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| now.duration_since(t).ok())
+                    .is_some_and(|d| d > Duration::from_secs(3600));
+                if stale {
+                    let _ = std::fs::remove_file(&p);
+                }
+            }
+        }
+    }
+
+    let snap_dir = rt_dir.join("matrix-snapshots");
     std::fs::create_dir_all(&snap_dir).map_err(|e| Error::new(Code::Io, format!("create snapshot dir: {e}")))?;
     let _ = std::fs::set_permissions(&snap_dir, std::fs::Permissions::from_mode(0o700));
     if let Ok(rd) = std::fs::read_dir(&snap_dir) {
@@ -1129,7 +1160,7 @@ fn block_snapshot_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let safe_tid: String = terminal.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect();
     let out_path = match out_opt {
         Some(p) if !p.trim().is_empty() => PathBuf::from(p),
-        _ => snap_dir.join(format!("snap-{}-{}.txt", if safe_tid.is_empty() { "t" } else { &safe_tid }, id)),
+        _ => snap_dir.join(format!("snap-{}-{}-s{}.txt", if safe_tid.is_empty() { "t" } else { &safe_tid }, id, actual_stage)),
     };
     if let Some(parent) = out_path.parent() {
         let _ = std::fs::create_dir_all(parent);
@@ -1203,7 +1234,7 @@ fn block_filter_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let pattern = pattern.ok_or_else(|| Error::new(Code::BadArgs, "--pattern is required").help(usage))?;
 
     let sock = Paths::from_env().sock();
-    let prep_raw = proto::ask(&sock, &Request::BlockPipeInput { terminal, id }, Duration::from_secs(10))?;
+    let prep_raw = proto::ask(&sock, &Request::BlockPipeInput { terminal, id, stage: None }, Duration::from_secs(10))?;
     let prep: serde_json::Value = serde_json::from_str(&prep_raw)
         .map_err(|e| Error::new(Code::Io, format!("invalid pipe_input reply: {e}")))?;
     if prep.get("kind").and_then(|v| v.as_str()) != Some("pipe_input") {
@@ -1534,6 +1565,7 @@ fn push_edited_block(
             diff_added,
             diff_removed,
             expected_stage,
+            replace_stage: None,
         },
         Duration::from_secs(5),
     )?;

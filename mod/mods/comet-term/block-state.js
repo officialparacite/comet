@@ -36,10 +36,6 @@ export class BlockStateStore {
     return ++this.seq;
   }
 
-  get(bid) {
-    return this.byId.get(bid) ?? null;
-  }
-
   ensure(bid) {
     let s = this.byId.get(bid);
     if (!s) {
@@ -345,11 +341,19 @@ export class BlockStateStore {
       s.diff.lines = s.diff.lines.slice(0, 1000);
       s.diff.limit = 1000;
       s.diff.truncated = true;
+      if (typeof s.cursor === "number" && s.cursor >= 1000) {
+        s.cursor = 999;
+      }
     }
     if (s.remoteFilter && !s.remoteFilter.loading && !s.remoteFilter.error && s.filter) {
-      if ((s.remoteFilter.lines?.length || 0) > 1000) {
+      const prevLen = s.remoteFilter.lines?.length || 0;
+      if (prevLen > 1000) {
+        const dropped = prevLen - 1000;
         s.remoteFilter.lines = s.remoteFilter.lines.slice(-1000);
         s.remoteFilter.truncated = true;
+        if (typeof s.cursor === "number") {
+          s.cursor = Math.max(0, Math.min(999, s.cursor - dropped));
+        }
       }
       s.remoteFilter.key = `${stage}:1000:${s.filter}`;
     }
@@ -439,14 +443,6 @@ export class BlockStateStore {
         }
       }
     }
-  }
-
-  exportDiffWanted() {
-    return this.exportSnapshot()?.diffs ?? [];
-  }
-
-  restoreDiffWanted(ids) {
-    this.restoreSnapshot({ diffs: ids });
   }
 
   /// Wipe all per-block state and cancel every in-flight async callback.

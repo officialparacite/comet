@@ -620,7 +620,7 @@ struct Server {
     blocks: crate::blocks::BlocksStore,
     temp_seq: u64,
     io_workers: Arc<std::sync::atomic::AtomicUsize>,
-    spool_index: Arc<Mutex<Option<(std::path::PathBuf, u64, crate::ansi::SpoolLineIndex)>>>,
+    spool_index: Arc<Mutex<Vec<(std::path::PathBuf, u64, crate::ansi::SpoolLineIndex)>>>,
     last_tmp_sweep: Instant,
     sampled: Instant,
     probing: Vec<Probing>,
@@ -854,7 +854,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         blocks: crate::blocks::BlocksStore::new(),
         temp_seq: 0,
         io_workers: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-        spool_index: Arc::new(Mutex::new(None)),
+        spool_index: Arc::new(Mutex::new(Vec::new())),
         last_tmp_sweep: now,
         sampled: now,
         probing: Vec::new(),
@@ -1666,9 +1666,7 @@ impl Server {
             Request::TermDone { terminal, exit_code, at } => {
                 let quiet = self.blocks.on_done(&terminal, exit_code, at);
                 if let Ok(mut g) = self.spool_index.lock() {
-                    if g.as_ref().is_some_and(|(p, _, _)| !p.exists()) {
-                        *g = None;
-                    }
+                    g.retain(|(p, _, _)| p.exists());
                 }
                 let _ = reply.send(json!({"comet": 1, "kind": "ack", "quiet": quiet}).to_string());
                 self.answer_blocks(now);
@@ -1691,7 +1689,7 @@ impl Server {
             Request::ClearBlocks { terminal } => {
                 self.blocks.clear(&terminal, crate::time::ms(now_ns()));
                 if let Ok(mut g) = self.spool_index.lock() {
-                    *g = None;
+                    g.clear();
                 }
                 let _ = reply.send(json!({"comet": 1, "kind": "ack"}).to_string());
                 self.answer_blocks(now);
@@ -1765,13 +1763,13 @@ impl Server {
                     }
                 }
             }
-            Request::BlockPipeInput { terminal, id } => {
+            Request::BlockPipeInput { terminal, id, stage } => {
                 let Some(io_guard) = IoWorkerGuard::try_acquire(&self.io_workers) else {
                     let _ = reply.send(json!({"comet": 1, "kind": "error", "message": "server busy, try again"}).to_string());
                     return;
                 };
-                match self.blocks.pipe_stage_source(&terminal, id) {
-                    Some((cwd, source)) => {
+                match self.blocks.pipe_stage_source_at(&terminal, id, stage) {
+                    Some((cwd, actual_stage, source)) => {
                         self.temp_seq = self.temp_seq.wrapping_add(1);
                         let seq = self.temp_seq;
                         let ms = crate::time::ms(now_ns());
@@ -1813,6 +1811,7 @@ impl Server {
                                     "comet": 1,
                                     "kind": "pipe_input",
                                     "cwd": cwd,
+                                    "stage": actual_stage,
                                     "path": path.to_string_lossy()
                                 }).to_string()).is_err() {
                                     let _ = std::fs::remove_file(&path);
@@ -1829,7 +1828,7 @@ impl Server {
                     }
                 }
             }
-            Request::BlockPipePush { terminal, id, cmd, output_path, spool_path, exit_code, duration_ms, truncated, total_bytes, total_lines, edited, diff_added, diff_removed, expected_stage } => {
+            Request::BlockPipePush { terminal, id, cmd, output_path, spool_path, exit_code, duration_ms, truncated, total_bytes, total_lines, edited, diff_added, diff_removed, expected_stage, replace_stage } => {
                 let output = std::fs::read(&output_path).unwrap_or_default();
                 let _ = std::fs::remove_file(&output_path);
                 let stage = crate::blocks::PipeStage {
@@ -1844,9 +1843,13 @@ impl Server {
                     edited,
                     diff_added,
                     diff_removed,
+                    cached_render: None,
                 };
-                match self.blocks.push_pipe_stage(&terminal, id, stage, expected_stage, crate::time::ms(now_ns())) {
+                match self.blocks.push_pipe_stage(&terminal, id, stage, expected_stage, replace_stage, crate::time::ms(now_ns())) {
                     Ok((idx, total)) => {
+                        if let Ok(mut g) = self.spool_index.lock() {
+                            g.retain(|(p, _, _)| p.exists());
+                        }
                         let _ = reply.send(json!({
                             "comet": 1,
                             "kind": "pipe_stage",
@@ -1879,7 +1882,7 @@ impl Server {
                 match self.blocks.drop_pipe_stage(&terminal, id, all, expected_stage, crate::time::ms(now_ns())) {
                     Some((stage, total)) => {
                         if let Ok(mut g) = self.spool_index.lock() {
-                            *g = None;
+                            g.retain(|(p, _, _)| p.exists());
                         }
                         let _ = reply.send(json!({"comet": 1, "kind": "pipe_stage", "stage": stage, "total": total}).to_string());
                         self.answer_blocks(now);
@@ -1986,10 +1989,12 @@ impl Server {
                                             let cached_idx = spool_cache
                                                 .lock()
                                                 .ok()
-                                                .and_then(|g| {
-                                                    g.as_ref()
-                                                        .filter(|(cp, clen, _)| cp == &p && *clen == flen)
-                                                        .map(|(_, _, idx)| idx.clone())
+                                                .and_then(|mut g| {
+                                                    let pos = g.iter().position(|(cp, clen, _)| cp == &p && *clen == flen)?;
+                                                    let entry = g.remove(pos);
+                                                    let idx = entry.2.clone();
+                                                    g.push(entry);
+                                                    Some(idx)
                                                 });
                                             let idx = match cached_idx {
                                                 Some(i) => i,
@@ -2000,7 +2005,11 @@ impl Server {
                                                             checkpoints: Vec::new(),
                                                         });
                                                     if let Ok(mut g) = spool_cache.lock() {
-                                                        *g = Some((p.clone(), flen, built.clone()));
+                                                        g.retain(|(cp, _, _)| cp != &p);
+                                                        if g.len() >= 4 {
+                                                            g.remove(0);
+                                                        }
+                                                        g.push((p.clone(), flen, built.clone()));
                                                     }
                                                     built
                                                 }
@@ -2069,8 +2078,17 @@ impl Server {
                 }
             }
             Request::History { terminal, query, limit } => {
-                let items = self.blocks.search_history(&terminal, &query, limit);
-                let _ = reply.send(json!({"comet": 1, "kind": "history", "items": items}).to_string());
+                let live = self.blocks.live_history_cmds(&terminal);
+                if let Some(io_guard) = IoWorkerGuard::try_acquire(&self.io_workers) {
+                    std::thread::spawn(move || {
+                        let _guard = io_guard;
+                        let items = crate::blocks::search_history_with_live(live, &query, limit);
+                        let _ = reply.send(json!({"comet": 1, "kind": "history", "items": items}).to_string());
+                    });
+                } else {
+                    let items = crate::blocks::search_history_with_live(live, &query, limit);
+                    let _ = reply.send(json!({"comet": 1, "kind": "history", "items": items}).to_string());
+                }
             }
             Request::Blocks { terminal, space: _, after, wait, width, height, scroll_y, tabs, agent } => {
                 let deadline = now + Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT));

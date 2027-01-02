@@ -216,6 +216,8 @@ pub enum Request {
     BlockPipeInput {
         terminal: String,
         id: u64,
+        #[serde(default)]
+        stage: Option<usize>,
     },
     BlockPipePush {
         terminal: String,
@@ -238,6 +240,8 @@ pub enum Request {
         diff_removed: usize,
         #[serde(default)]
         expected_stage: Option<usize>,
+        #[serde(default)]
+        replace_stage: Option<usize>,
     },
     BlockPipeStep {
         terminal: String,

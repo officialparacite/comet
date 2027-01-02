@@ -50,13 +50,58 @@ impl Style {
             self.reset();
             return;
         }
-        let nums: Vec<u16> = params
-            .split(';')
-            .map(|p| p.parse::<u16>().unwrap_or(0))
-            .collect();
+        let parts: Vec<&str> = params.split(';').collect();
         let mut i = 0;
-        while i < nums.len() {
-            match nums[i] {
+        while i < parts.len() {
+            let part = parts[i];
+            if part.contains(':') {
+                let subs: Vec<Option<u16>> = part
+                    .split(':')
+                    .map(|s| if s.is_empty() { None } else { s.parse::<u16>().ok() })
+                    .collect();
+                match subs.first().copied().flatten() {
+                    Some(c @ (38 | 48)) => {
+                        let is_fg = c == 38;
+                        match subs.get(1).copied().flatten() {
+                            Some(5) => {
+                                if let Some(idx) = subs.get(2).copied().flatten() {
+                                    let hex = ansi256_hex(idx as u8);
+                                    if is_fg { self.fg = Some(hex); } else { self.bg = Some(hex); }
+                                }
+                            }
+                            Some(2) => {
+                                // ITU T.416 supports 38:2:CS:R:G:B (5+ parts) and 38:2:R:G:B (4 parts)
+                                let rgb = if subs.len() >= 6 {
+                                    (subs[3], subs[4], subs[5])
+                                } else if subs.len() == 5 {
+                                    (subs[2], subs[3], subs[4])
+                                } else {
+                                    (None, None, None)
+                                };
+                                if let (Some(r), Some(g), Some(b)) = rgb {
+                                    let hex = format!("#{:02x}{:02x}{:02x}", r.min(255), g.min(255), b.min(255));
+                                    if is_fg { self.fg = Some(hex); } else { self.bg = Some(hex); }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    _ => {
+                        // Ignore underline style (4:3), underline color (58:...), etc. without resetting.
+                    }
+                }
+                i += 1;
+                continue;
+            }
+            let code = if part.is_empty() {
+                0
+            } else if let Ok(v) = part.parse::<u16>() {
+                v
+            } else {
+                i += 1;
+                continue;
+            };
+            match code {
                 0 => self.reset(),
                 1 => self.bold = true,
                 2 => self.dim = true,
@@ -66,22 +111,27 @@ impl Style {
                     self.dim = false;
                 }
                 23 => self.italic = false,
-                30..=37 => self.fg = Some(ansi16_hex(nums[i] - 30).to_string()),
+                30..=37 => self.fg = Some(ansi16_hex(code - 30).to_string()),
                 39 => self.fg = None,
-                90..=97 => self.fg = Some(ansi16_hex(nums[i] - 90 + 8).to_string()),
-                40..=47 => self.bg = Some(ansi16_hex(nums[i] - 40).to_string()),
+                90..=97 => self.fg = Some(ansi16_hex(code - 90 + 8).to_string()),
+                40..=47 => self.bg = Some(ansi16_hex(code - 40).to_string()),
                 49 => self.bg = None,
-                100..=107 => self.bg = Some(ansi16_hex(nums[i] - 100 + 8).to_string()),
+                100..=107 => self.bg = Some(ansi16_hex(code - 100 + 8).to_string()),
                 38 | 48 => {
-                    let is_fg = nums[i] == 38;
-                    if nums.get(i + 1) == Some(&5) {
-                        if let Some(&idx) = nums.get(i + 2) {
+                    let is_fg = code == 38;
+                    let sub = parts.get(i + 1).and_then(|s| s.parse::<u16>().ok());
+                    if sub == Some(5) {
+                        if let Some(idx) = parts.get(i + 2).and_then(|s| s.parse::<u16>().ok()) {
                             let hex = ansi256_hex(idx as u8);
                             if is_fg { self.fg = Some(hex); } else { self.bg = Some(hex); }
                         }
                         i += 2;
-                    } else if nums.get(i + 1) == Some(&2) {
-                        if let (Some(&r), Some(&g), Some(&b)) = (nums.get(i + 2), nums.get(i + 3), nums.get(i + 4)) {
+                    } else if sub == Some(2) {
+                        if let (Some(r), Some(g), Some(b)) = (
+                            parts.get(i + 2).and_then(|s| s.parse::<u16>().ok()),
+                            parts.get(i + 3).and_then(|s| s.parse::<u16>().ok()),
+                            parts.get(i + 4).and_then(|s| s.parse::<u16>().ok()),
+                        ) {
                             let hex = format!("#{:02x}{:02x}{:02x}", r.min(255), g.min(255), b.min(255));
                             if is_fg { self.fg = Some(hex); } else { self.bg = Some(hex); }
                         }
@@ -195,6 +245,7 @@ pub fn safe_tail_drop_len(buf: &[u8], min_drop: usize) -> usize {
 enum ScanState {
     Ground,
     Esc,
+    EscCharset,
     Csi,
     Osc,
     OscEsc,
@@ -273,8 +324,12 @@ impl AnsiScanner {
                     self.csi.clear();
                 }
                 ']' => self.st = ScanState::Osc,
+                '(' | ')' | '*' | '+' | '#' => self.st = ScanState::EscCharset,
                 _ => self.st = ScanState::Ground,
             },
+            ScanState::EscCharset => {
+                self.st = ScanState::Ground;
+            }
             ScanState::Csi => {
                 if ('@'..='~').contains(&ch) {
                     if ch == 'm' && self.track_style {
@@ -383,37 +438,56 @@ impl AnsiScanner {
     }
 }
 
-/// Strip ANSI escape sequences in bounded O(64 KiB) memory by streaming from
+/// Strip ANSI escape sequences in bounded memory by streaming from
 /// `reader` to `writer`. Preserves tabs and multi-byte UTF-8 across chunk
-/// boundaries, respects `\r` progress-bar overwrites, and normalizes CRLF.
+/// boundaries, respects `\r` progress-bar overwrites, normalizes CRLF, and
+/// caps single-line buffering at 1 MiB so huge single-line files never OOM.
 pub fn strip_ansi_stream<R: std::io::Read, W: std::io::Write>(
     reader: R,
     writer: W,
 ) -> std::io::Result<()> {
+    const MAX_STRIP_LINE_BYTES: usize = 1024 * 1024;
     struct StripSink<W> {
         writer: W,
         cur: Vec<u8>,
+        flushed_mid_line: bool,
+    }
+    impl<W: std::io::Write> StripSink<W> {
+        fn flush_if_huge(&mut self) {
+            if self.cur.len() >= MAX_STRIP_LINE_BYTES {
+                let _ = self.writer.write_all(&self.cur);
+                self.cur.clear();
+                self.flushed_mid_line = true;
+            }
+        }
     }
     impl<W: std::io::Write> AnsiSink for StripSink<W> {
         fn on_clear_line(&mut self) {
-            self.cur.clear();
+            if !self.flushed_mid_line {
+                self.cur.clear();
+            }
         }
         fn on_tab(&mut self, _style: &Style) {
             self.cur.push(b'\t');
+            self.flush_if_huge();
         }
         fn on_char(&mut self, ch: char, _style: &Style) {
             let mut tmp = [0u8; 4];
             self.cur.extend_from_slice(ch.encode_utf8(&mut tmp).as_bytes());
+            self.flush_if_huge();
         }
         fn on_newline(&mut self, _byte_pos: u64, _style: &Style) -> std::io::Result<bool> {
             self.writer.write_all(&self.cur)?;
             self.writer.write_all(b"\n")?;
             self.cur.clear();
+            self.flushed_mid_line = false;
             Ok(true)
         }
         fn on_eof(&mut self, _style: &Style) -> std::io::Result<()> {
-            if !self.cur.is_empty() {
-                self.writer.write_all(&self.cur)?;
+            if !self.cur.is_empty() || self.flushed_mid_line {
+                if !self.cur.is_empty() {
+                    self.writer.write_all(&self.cur)?;
+                }
                 self.writer.write_all(b"\n")?;
             }
             self.writer.flush()
@@ -422,6 +496,7 @@ pub fn strip_ansi_stream<R: std::io::Read, W: std::io::Write>(
     let mut sink = StripSink {
         writer,
         cur: Vec::with_capacity(256),
+        flushed_mid_line: false,
     };
     AnsiScanner::new(Style::default(), false).scan_reader(reader, &mut sink)
 }
@@ -1007,5 +1082,18 @@ mod tests {
         assert!(lines[0].spans[0].bold);
         assert_eq!(lines[2].spans[0].fg.as_deref(), Some("#ff5f6d"));
         assert_eq!(lines[3].spans[0].fg.as_deref(), Some("#7dff9b"));
+    }
+
+    #[test]
+    fn handles_colon_sgr_and_charset_designators_cleanly() {
+        // Colon-separated truecolor (ITU T.416) & 256-color must not turn into SGR 0 reset
+        let raw = b"\x1b[1;38:2::255:128:0mhi\x1b[4:3m still\x1b[0m \x1b(Bplain\x1b)0ok\n";
+        let (lines, _) = parse_ansi(raw, 10);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].spans[0].text, "hi still");
+        assert_eq!(lines[0].spans[0].fg.as_deref(), Some("#ff8000"));
+        assert!(lines[0].spans[0].bold);
+        assert_eq!(lines[0].spans[1].text, " plainok");
+        assert_eq!(strip_ansi(raw), "hi still plainok");
     }
 }

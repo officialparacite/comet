@@ -111,16 +111,28 @@ impl StreamScanner {
                         if matches!(seq.as_slice(), b"?1049h" | b"?1047h" | b"?47h") {
                             flush(&mut out, &mut events);
                             events.push(StreamEvent::AltScreen(true));
+                            out.push(0x1b);
+                            out.push(b'[');
+                            out.extend_from_slice(&seq);
                         } else if matches!(seq.as_slice(), b"?1049l" | b"?1047l" | b"?47l") {
+                            // Forward alt-screen exit bytes BEFORE emitting AltScreen(false)
+                            // so stdout receives `\x1b[?1049l` before suppression re-enables.
+                            out.push(0x1b);
+                            out.push(b'[');
+                            out.extend_from_slice(&seq);
                             flush(&mut out, &mut events);
                             events.push(StreamEvent::AltScreen(false));
                         } else if matches!(seq.as_slice(), b"6n" | b"5n" | b"?2004$p" | b"c" | b"0c" | b">c" | b">0c") {
                             flush(&mut out, &mut events);
                             events.push(StreamEvent::TtyQuery);
+                            out.push(0x1b);
+                            out.push(b'[');
+                            out.extend_from_slice(&seq);
+                        } else {
+                            out.push(0x1b);
+                            out.push(b'[');
+                            out.extend_from_slice(&seq);
                         }
-                        out.push(0x1b);
-                        out.push(b'[');
-                        out.extend_from_slice(&seq);
                         self.state = ScanState::Ground;
                     } else if self.buf.len() > 64 {
                         out.push(0x1b);
@@ -171,7 +183,7 @@ impl StreamScanner {
 
 pub fn b64_encode(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
         let b0 = chunk[0] as u32;
         let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
@@ -434,13 +446,21 @@ fn apply_prompt_echo(buf: &mut String, chunk: &[u8]) {
                 buf.clear();
             }
             '\x07' => {}
-            c if !c.is_control() => {
-                if buf.len() < 512 {
-                    buf.push(c);
-                }
+            c if !c.is_control() && buf.len() < 512 => {
+                buf.push(c);
             }
             _ => {}
         }
+    }
+}
+
+/// Sanitize a Tab-completion prefix before writing to bash's PTY master fd:
+/// strip everything up through the last `\n` or `\r` so a multi-line prompt can
+/// never accidentally execute earlier lines when the user presses Tab.
+pub fn sanitize_complete_prefix(text: &str) -> &str {
+    match text.rfind(['\n', '\r']) {
+        Some(idx) => &text[idx + 1..],
+        None => text,
     }
 }
 
@@ -482,9 +502,7 @@ fn format_injection(prompt_buf: &str, raw_text: &str, replace: bool) -> Vec<u8> 
         if trailing_spaces == 0 && !cur_word.is_empty() && clean.starts_with(cur_word) {
             out.extend_from_slice(&clean.as_bytes()[cur_word.len()..]);
         } else if trailing_spaces <= 1 && !cur_word.is_empty() && (trailing_spaces == 0 || cur_word.starts_with('-')) {
-            for _ in 0..(cur_word.chars().count() + trailing_spaces) {
-                out.push(0x7f);
-            }
+            out.extend(std::iter::repeat_n(0x7f, cur_word.chars().count() + trailing_spaces));
             out.extend_from_slice(clean.as_bytes());
         } else {
             out.extend_from_slice(clean.as_bytes());
@@ -546,6 +564,8 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     const WNOHANG: i32 = 1;
     const SIGWINCH: i32 = 28;
     const SIGCHLD: i32 = 17;
+    const SIGHUP: i32 = 1;
+    const SIGTERM: i32 = 15;
     const MAX_CHUNK_BYTES: usize = 64 * 1024;
     const MAX_QUEUED_OUTPUT_BYTES: usize = 512 * 1024;
     const MAX_QUEUED_REQS: usize = 256;
@@ -596,11 +616,16 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
         fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
         fn execvp(file: *const std::ffi::c_char, argv: *const *const std::ffi::c_char) -> i32;
         fn signal(sig: i32, handler: usize) -> usize;
+        fn kill(pid: i32, sig: i32) -> i32;
     }
 
     static WINCH: AtomicBool = AtomicBool::new(false);
+    static TERM_SIG: AtomicBool = AtomicBool::new(false);
     extern "C" fn on_winch(_: i32) {
         WINCH.store(true, Ordering::SeqCst);
+    }
+    extern "C" fn on_term(_: i32) {
+        TERM_SIG.store(true, Ordering::SeqCst);
     }
 
     let shell = shell_arg
@@ -666,10 +691,9 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     // Bind private per-terminal input injection socket (`comet-core type`)
     let in_sock_path = input_sock_path(&terminal_id);
     let _ = std::fs::remove_file(&in_sock_path);
-    let in_listener = UnixListener::bind(&in_sock_path).ok().map(|l| {
+    let in_listener = UnixListener::bind(&in_sock_path).ok().inspect(|l| {
         let _ = l.set_nonblocking(true);
         let _ = std::fs::set_permissions(&in_sock_path, std::fs::Permissions::from_mode(0o600));
-        l
     });
 
     let mut ws = Winsize::default();
@@ -688,6 +712,11 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
 
     let pid = unsafe { fork() };
     if pid < 0 {
+        unsafe {
+            close(master);
+            close(slave);
+        }
+        let _ = std::fs::remove_file(&in_sock_path);
         return Err(Error::new(Code::Io, "fork failed"));
     }
     if pid == 0 {
@@ -720,6 +749,8 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     unsafe {
         close(slave);
         signal(SIGWINCH, on_winch as extern "C" fn(i32) as usize);
+        signal(SIGHUP, on_term as extern "C" fn(i32) as usize);
+        signal(SIGTERM, on_term as extern "C" fn(i32) as usize);
         signal(SIGCHLD, 0);
     }
 
@@ -748,7 +779,7 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     ));
     let tx_bg = tx_state.clone();
     let sock_bg = sock.clone();
-    std::thread::Builder::new().name("comet-shell-tx".into()).spawn(move || {
+    let tx_handle = std::thread::Builder::new().name("comet-shell-tx".into()).spawn(move || {
         let (lock, cvar) = &*tx_bg;
         loop {
             let item = {
@@ -918,7 +949,13 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     let write_all = |fd: i32, mut data: &[u8]| {
         while !data.is_empty() {
             let n = unsafe { write(fd, data.as_ptr().cast(), data.len()) };
-            if n <= 0 {
+            if n < 0 {
+                if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                break;
+            }
+            if n == 0 {
                 break;
             }
             data = &data[n as usize..];
@@ -926,6 +963,10 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     };
 
     loop {
+        if TERM_SIG.swap(false, Ordering::SeqCst) {
+            unsafe { kill(pid, SIGHUP) };
+            break;
+        }
         if WINCH.swap(false, Ordering::SeqCst) && has_tty {
             let mut nws = Winsize::default();
             if unsafe { ioctl(0, TIOCGWINSZ, &mut nws) } == 0 {
@@ -1022,8 +1063,9 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                                 }
                                 "complete" => {
                                     if !running && !alt_screen {
-                                        let text = v.get("text").and_then(|x| x.as_str()).unwrap_or("");
-                                        // Clear hidden PTY line, type prefix + Tab, capture completions & completed prefix
+                                        let raw_text = v.get("text").and_then(|x| x.as_str()).unwrap_or("");
+                                        let text = sanitize_complete_prefix(raw_text);
+                                        // Clear hidden PTY line, type single-line prefix + Tab, capture completions
                                         write_all(master, b"\x15");
                                         prompt_buf.clear();
                                         in_prompt_input = true;
@@ -1268,6 +1310,9 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
         lock.lock().unwrap().closed = true;
         cvar.notify_one();
     }
+    if let Some(h) = tx_handle {
+        let _ = h.join();
+    }
     if exit_code != 0 {
         std::process::exit(exit_code);
     }
@@ -1380,5 +1425,35 @@ mod tests {
         let evs = sc2.feed(b"\x1b]0;title\x1b\x1b\\after");
         let joined: Vec<u8> = evs.iter().flat_map(|e| match e { StreamEvent::Output(b) => b.as_slice(), _ => &[] }).copied().collect();
         assert!(joined.ends_with(b"after"), "expected ground output after \\x1b\\x1b\\\\ ST: {joined:?}");
+    }
+
+    #[test]
+    fn alt_screen_exit_sequence_flushes_before_alt_screen_false_event() {
+        let mut sc = StreamScanner::new();
+        let evs = sc.feed(b"pre\x1b[?1049hmid\x1b[?1049lpost");
+        let off_idx = evs.iter().position(|e| matches!(e, StreamEvent::AltScreen(false))).expect("AltScreen(false)");
+        let before_off: Vec<u8> = evs[..off_idx]
+            .iter()
+            .flat_map(|e| match e { StreamEvent::Output(b) => b.as_slice(), _ => &[] })
+            .copied()
+            .collect();
+        assert!(
+            before_off.ends_with(b"\x1b[?1049l"),
+            "exit escape sequence must flush before AltScreen(false) so suppression cannot drop it: {before_off:?}"
+        );
+        let after_off: Vec<u8> = evs[off_idx + 1..]
+            .iter()
+            .flat_map(|e| match e { StreamEvent::Output(b) => b.as_slice(), _ => &[] })
+            .copied()
+            .collect();
+        assert_eq!(after_off, b"post");
+    }
+
+    #[test]
+    fn sanitize_complete_prefix_strips_prior_lines() {
+        assert_eq!(sanitize_complete_prefix("ls --co"), "ls --co");
+        assert_eq!(sanitize_complete_prefix("echo hi\nls --co"), "ls --co");
+        assert_eq!(sanitize_complete_prefix("a\r\nb\r\ncat RE"), "cat RE");
+        assert_eq!(sanitize_complete_prefix("echo hi\n"), "");
     }
 }
