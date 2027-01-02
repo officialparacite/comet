@@ -12,6 +12,7 @@ function emptyBlockState() {
     cursor: null,
     marks: null,
     filter: "",
+    localFilterCache: null,
     remoteFilter: null,
     remoteFilterGen: 0,
     diff: null,
@@ -123,9 +124,18 @@ export class BlockStateStore {
     if (!s) return;
     if (s.remoteFilter) s.marks = null;
     s.filter = "";
+    s.localFilterCache = null;
     s.remoteFilter = null;
     s.remoteFilterGen = this.nextGen();
     s.scroll = 0;
+  }
+
+  getLocalFilterCache(bid) {
+    return this.byId.get(bid)?.localFilterCache ?? null;
+  }
+
+  setLocalFilterCache(bid, entry) {
+    this.ensure(bid).localFilterCache = entry;
   }
 
   clearRemoteFilter(bid) {
@@ -290,6 +300,7 @@ export class BlockStateStore {
     this.windowLru.delete(bid);
     if (!s) return;
     s.filter = "";
+    s.localFilterCache = null;
     s.remoteFilter = null;
     s.remoteFilterGen = this.nextGen();
     s.window = null;
@@ -299,6 +310,8 @@ export class BlockStateStore {
     s.scroll = 0;
     s.cursor = null;
     s.marks = null;
+    // Always invalidate in-flight diff requests from the previous stage!
+    s.diffGen = this.nextGen();
     if (keepDiffForNextStage && (s.diff?.active || s.diffWanted)) {
       s.diffWanted = true;
       if (nextStage > 0) {
@@ -323,12 +336,10 @@ export class BlockStateStore {
       } else {
         // Stage 0 has no previous stage; show clean original output while remembering diffWanted
         s.diff = null;
-        s.diffGen = this.nextGen();
       }
     } else {
       s.diff = null;
       s.diffWanted = false;
-      s.diffGen = this.nextGen();
     }
   }
 
@@ -337,12 +348,19 @@ export class BlockStateStore {
   trimExpanded(bid, stage = 0) {
     const s = this.byId.get(bid);
     if (!s) return;
+    s.localFilterCache = null;
     if (s.diff?.active && (s.diff.lines?.length || 0) > 1000) {
       s.diff.lines = s.diff.lines.slice(0, 1000);
       s.diff.limit = 1000;
       s.diff.truncated = true;
       if (typeof s.cursor === "number" && s.cursor >= 1000) {
         s.cursor = 999;
+      }
+      if (s.marks) {
+        for (const m of Array.from(s.marks)) {
+          if (m >= 1000) s.marks.delete(m);
+        }
+        if (s.marks.size === 0) s.marks = null;
       }
     }
     if (s.remoteFilter && !s.remoteFilter.loading && !s.remoteFilter.error && s.filter) {
@@ -354,6 +372,8 @@ export class BlockStateStore {
         if (typeof s.cursor === "number") {
           s.cursor = Math.max(0, Math.min(999, s.cursor - dropped));
         }
+        // Remote filter origIdx shifts when slicing tail, so clear stale marks
+        s.marks = null;
       }
       s.remoteFilter.key = `${stage}:1000:${s.filter}`;
     }

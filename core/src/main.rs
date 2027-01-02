@@ -401,7 +401,7 @@ fn kill_pgrp(pgid: i32) {
 }
 
 fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
-    use std::io::{Read, Write};
+    use std::io::Read;
     use std::process::{Command, Stdio};
     use std::sync::{Arc, Condvar, Mutex};
 
@@ -416,13 +416,17 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
         if k == "--terminal" {
             terminal = Some(v);
         } else if k == "--id" {
-            id = v.parse::<u64>().ok();
+            id = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, "--id must be an integer").help(usage))?);
         } else if k == "--cmd" {
             cmd = Some(v);
         } else if k == "--expected-stage" {
-            expected_stage = v.parse::<usize>().ok();
+            expected_stage = Some(v.parse::<usize>().map_err(|_| Error::new(Code::BadArgs, "--expected-stage must be an integer").help(usage))?);
         } else if k == "--replace-stage" {
-            replace_stage = v.parse::<usize>().ok().filter(|&r| r > 0);
+            let r = v.parse::<usize>().map_err(|_| Error::new(Code::BadArgs, "--replace-stage must be >= 1").help(usage))?;
+            if r == 0 {
+                return Err(Error::new(Code::BadArgs, "--replace-stage must be >= 1 (stage 0 is the immutable original output)").help(usage));
+            }
+            replace_stage = Some(r);
         }
     }
     let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
@@ -476,24 +480,7 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let mut child = c.spawn().map_err(|e| Error::new(Code::Io, format!("spawn bash: {e}")))?;
     let pgid = child.id() as i32;
 
-    struct Cap {
-        buf: Vec<u8>,
-        total: usize,
-        total_lines: usize,
-        truncated: bool,
-        spool_path: Option<std::path::PathBuf>,
-        spool_file: Option<std::fs::File>,
-        spool_bytes: usize,
-    }
-    let cap = Arc::new(Mutex::new(Cap {
-        buf: Vec::new(),
-        total: 0,
-        total_lines: 0,
-        truncated: false,
-        spool_path: None,
-        spool_file: None,
-        spool_bytes: 0,
-    }));
+    let cap = Arc::new(Mutex::new(comet_core::blocks::SpoolBuffer::default()));
 
     let spool_dir = comet_core::blocks::shell_spool_dir();
     let _ = std::fs::create_dir_all(&spool_dir);
@@ -503,71 +490,16 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
         let _ = std::fs::set_permissions(&spool_dir, std::fs::Permissions::from_mode(0o700));
     }
 
-    let flush_cap = |cap: &Arc<Mutex<Cap>>, sdir: &std::path::Path, bid: u64, data: &[u8]| {
+    let flush_cap = |cap: &Arc<Mutex<comet_core::blocks::SpoolBuffer>>, sdir: &std::path::Path, bid: u64, data: &[u8]| {
         if data.is_empty() {
             return;
         }
-        let n = data.len();
         let mut g = cap.lock().unwrap();
-        g.total = g.total.saturating_add(n);
-        g.total_lines = g.total_lines.saturating_add(data.iter().filter(|&&c| c == b'\n').count());
-        if g.spool_file.is_some() || g.buf.len().saturating_add(n) > comet_core::blocks::MAX_OUTPUT_BYTES {
-            if g.spool_file.is_none() && g.spool_path.is_none() {
-                let p = sdir.join(format!("pipe-sp-{bid}-{}.log", std::process::id()));
-                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).write(true).truncate(true).open(&p) {
-                    #[cfg(unix)]
-                    {
-                        use std::os::unix::fs::PermissionsExt;
-                        let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
-                    }
-                    let take0 = g.buf.len().min(comet_core::blocks::MAX_SPOOL_BYTES);
-                    if f.write_all(&g.buf[..take0]).is_ok() {
-                        g.spool_bytes = take0;
-                        g.spool_path = Some(p);
-                        g.spool_file = Some(f);
-                    } else {
-                        let _ = std::fs::remove_file(&p);
-                    }
-                }
-            }
-            let room = comet_core::blocks::MAX_SPOOL_BYTES.saturating_sub(g.spool_bytes);
-            let take = n.min(room);
-            if take > 0 {
-                if let Some(f) = g.spool_file.as_mut() {
-                    if f.write_all(&data[..take]).is_ok() {
-                        g.spool_bytes += take;
-                    }
-                }
-            }
-        }
-        if g.buf.len() >= comet_core::blocks::MAX_OUTPUT_BYTES {
-            g.truncated = true;
-            let drop_n = n.min(g.buf.len() / 2).max(1);
-            let aligned = comet_core::ansi::safe_tail_drop_len(&g.buf, drop_n);
-            g.buf.drain(..aligned);
-        }
-        let room = comet_core::blocks::MAX_OUTPUT_BYTES.saturating_sub(g.buf.len());
-        let take = n.min(room);
-        g.buf.extend_from_slice(&data[..take]);
-        if take < n {
-            g.truncated = true;
-            if n >= comet_core::blocks::MAX_OUTPUT_BYTES {
-                let raw_tail = &data[n - comet_core::blocks::MAX_OUTPUT_BYTES..];
-                let skip = comet_core::ansi::safe_tail_drop_len(raw_tail, 1).min(raw_tail.len());
-                g.buf.clear();
-                g.buf.extend_from_slice(&raw_tail[skip..]);
-            } else {
-                let extra = n - take;
-                let drain_n = extra.min(g.buf.len());
-                let aligned = comet_core::ansi::safe_tail_drop_len(&g.buf, drain_n);
-                g.buf.drain(..aligned);
-                g.buf.extend_from_slice(&data[take..]);
-            }
-        }
+        g.push_bytes(data, || sdir.join(format!("pipe-sp-{bid}-{}.log", std::process::id())));
     };
 
     let reader_state = Arc::new((Mutex::new(0usize), Condvar::new()));
-    let spawn_reader = |mut rdr: Box<dyn Read + Send>, cap: Arc<Mutex<Cap>>, sdir: std::path::PathBuf, bid: u64, rs: Arc<(Mutex<usize>, Condvar)>| {
+    let spawn_reader = |mut rdr: Box<dyn Read + Send>, cap: Arc<Mutex<comet_core::blocks::SpoolBuffer>>, sdir: std::path::PathBuf, bid: u64, rs: Arc<(Mutex<usize>, Condvar)>| {
         {
             let mut cnt = rs.0.lock().unwrap();
             *cnt += 1;
@@ -613,18 +545,6 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let h_out = child.stdout.take().map(|s| spawn_reader(Box::new(s), Arc::clone(&cap), spool_dir.clone(), id, Arc::clone(&reader_state)));
     let h_err = child.stderr.take().map(|s| spawn_reader(Box::new(s), Arc::clone(&cap), spool_dir.clone(), id, Arc::clone(&reader_state)));
 
-    let kill_pg = |p: i32| {
-        #[cfg(unix)]
-        {
-            extern "C" {
-                fn killpg(pgrp: i32, sig: i32) -> i32;
-            }
-            unsafe {
-                killpg(p, 9);
-            }
-        }
-    };
-
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     let mut timed_out = false;
     let exit_code = loop {
@@ -633,7 +553,7 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
             Ok(None) => {
                 if std::time::Instant::now() >= deadline {
                     timed_out = true;
-                    kill_pg(pgid);
+                    kill_pgrp(pgid);
                     let _ = child.kill();
                     let _ = child.wait();
                     break 124;
@@ -654,7 +574,7 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
         while *cnt > 0 {
             let rem = wait_until.saturating_duration_since(std::time::Instant::now());
             if rem.is_zero() {
-                kill_pg(pgid);
+                kill_pgrp(pgid);
                 break;
             }
             let (next_cnt, _) = cv.wait_timeout(cnt, rem).unwrap();
@@ -666,8 +586,8 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
 
     let (spool_opt, truncated, total_bytes, total_lines, buf_snapshot) = {
         let mut g = cap.lock().unwrap();
-        g.spool_file = None;
-        (g.spool_path.clone(), g.truncated, g.total, g.total_lines, g.buf.clone())
+        g.close_file();
+        (g.spool_path.clone(), g.truncated, g.total_bytes, g.total_lines, g.output.clone())
     };
     let mut spool_guard = TempFileGuard(spool_opt.clone());
 
@@ -1088,8 +1008,8 @@ fn block_snapshot_cmd(args: &[String], json_errors: bool) -> Result<()> {
     for (k, v) in opts {
         match k.as_str() {
             "--terminal" => terminal = Some(v),
-            "--id" => id = v.parse::<u64>().ok(),
-            "--stage" => stage_opt = v.parse::<usize>().ok(),
+            "--id" => id = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, "--id must be an integer").help(usage))?),
+            "--stage" => stage_opt = Some(v.parse::<usize>().map_err(|_| Error::new(Code::BadArgs, "--stage must be an integer").help(usage))?),
             "--out" => out_opt = Some(v),
             _ => {}
         }
@@ -1178,8 +1098,25 @@ fn block_snapshot_cmd(args: &[String], json_errors: bool) -> Result<()> {
         if n == 0 {
             break;
         }
-        if lines >= MAX_SNAP_LINES || buf.len().saturating_add(line_buf.len()) > MAX_SNAP_BYTES {
+        if lines >= MAX_SNAP_LINES {
             truncated = true;
+            break;
+        }
+        if buf.len().saturating_add(line_buf.len()) > MAX_SNAP_BYTES {
+            truncated = true;
+            // If line 1 itself exceeds 1 MiB (e.g., minified JSON), write a UTF-8-safe
+            // prefix instead of emitting a 0-byte snapshot file.
+            if lines == 0 {
+                let mut take = MAX_SNAP_BYTES.saturating_sub(1).min(line_buf.len());
+                while take > 0 && (line_buf[take] & 0b1100_0000) == 0b1000_0000 {
+                    take -= 1;
+                }
+                if take > 0 {
+                    buf.extend_from_slice(&line_buf[..take]);
+                    buf.push(b'\n');
+                    lines = 1;
+                }
+            }
             break;
         }
         buf.extend_from_slice(&line_buf);
@@ -1465,14 +1402,8 @@ fn push_edited_block(
     // Read edited file into rolling RAM buffer (+ spool file if > MAX_OUTPUT_BYTES)
     let mut ef = std::fs::File::open(&edited_path)
         .map_err(|e| Error::new(Code::Io, format!("open edited output: {e}")))?;
-    let mut buf: Vec<u8> = Vec::new();
-    let mut total_bytes = 0usize;
-    let mut total_lines = 0usize;
+    let mut sbuf = comet_core::blocks::SpoolBuffer::default();
     let mut last_byte = b'\n';
-    let mut truncated = false;
-    let mut spool_path: Option<PathBuf> = None;
-    let mut spool_file: Option<std::fs::File> = None;
-    let mut spool_bytes = 0usize;
     let mut tmp = [0u8; 16384];
 
     loop {
@@ -1482,64 +1413,17 @@ fn push_edited_block(
         }
         let data = &tmp[..n];
         last_byte = data[n - 1];
-        total_bytes = total_bytes.saturating_add(n);
-        total_lines = total_lines.saturating_add(data.iter().filter(|&&b| b == b'\n').count());
-        if spool_file.is_some() || buf.len().saturating_add(n) > comet_core::blocks::MAX_OUTPUT_BYTES {
-            if spool_file.is_none() && spool_path.is_none() {
-                let p = spool_dir.join(format!("edit-sp-{id}-{}.log", std::process::id()));
-                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).write(true).truncate(true).open(&p) {
-                    #[cfg(unix)]
-                    {
-                        use std::os::unix::fs::PermissionsExt;
-                        let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
-                    }
-                    let take0 = buf.len().min(comet_core::blocks::MAX_SPOOL_BYTES);
-                    if f.write_all(&buf[..take0]).is_ok() {
-                        spool_bytes = take0;
-                        spool_path = Some(p);
-                        spool_file = Some(f);
-                    } else {
-                        let _ = std::fs::remove_file(&p);
-                    }
-                }
-            }
-            let room = comet_core::blocks::MAX_SPOOL_BYTES.saturating_sub(spool_bytes);
-            let take = n.min(room);
-            if take > 0 {
-                if let Some(f) = spool_file.as_mut() {
-                    if f.write_all(&data[..take]).is_ok() {
-                        spool_bytes += take;
-                    }
-                }
-            }
-        }
-        if buf.len() >= comet_core::blocks::MAX_OUTPUT_BYTES {
-            truncated = true;
-            let drop_n = n.min(buf.len() / 2).max(1);
-            let aligned = comet_core::ansi::safe_tail_drop_len(&buf, drop_n);
-            buf.drain(..aligned);
-        }
-        let room = comet_core::blocks::MAX_OUTPUT_BYTES.saturating_sub(buf.len());
-        let take = n.min(room);
-        buf.extend_from_slice(&data[..take]);
-        if take < n {
-            truncated = true;
-            let extra = n - take;
-            let drain_n = extra.min(buf.len());
-            let aligned = comet_core::ansi::safe_tail_drop_len(&buf, drain_n);
-            buf.drain(..aligned);
-            buf.extend_from_slice(&data[take..]);
-        }
+        sbuf.push_bytes(data, || spool_dir.join(format!("edit-sp-{id}-{}.log", std::process::id())));
     }
-    if total_bytes > 0 && last_byte != b'\n' {
-        total_lines = total_lines.saturating_add(1);
+    if sbuf.total_bytes > 0 && last_byte != b'\n' {
+        sbuf.total_lines = sbuf.total_lines.saturating_add(1);
     }
-    drop(spool_file);
-    let mut spool_guard = TempFileGuard(spool_path.clone());
+    sbuf.close_file();
+    let mut spool_guard = TempFileGuard(sbuf.spool_path.clone());
 
     let out_path = spool_dir.join(format!("edit-out-{id}-{}.tmp", std::process::id()));
     let _out_guard = TempFileGuard(Some(out_path.clone()));
-    std::fs::write(&out_path, &buf)
+    std::fs::write(&out_path, &sbuf.output)
         .map_err(|e| Error::new(Code::Io, format!("write edit output: {e}")))?;
     #[cfg(unix)]
     {
@@ -1555,12 +1439,12 @@ fn push_edited_block(
             id,
             cmd: "edited".to_string(),
             output_path: out_path.to_string_lossy().into_owned(),
-            spool_path: spool_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+            spool_path: sbuf.spool_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
             exit_code: 0,
             duration_ms: 0,
-            truncated,
-            total_bytes,
-            total_lines,
+            truncated: sbuf.truncated,
+            total_bytes: sbuf.total_bytes,
+            total_lines: sbuf.total_lines,
             edited: true,
             diff_added,
             diff_removed,
@@ -1568,7 +1452,19 @@ fn push_edited_block(
             replace_stage: None,
         },
         Duration::from_secs(5),
-    )?;
+    );
+    let ans = match ans {
+        Ok(a) => a,
+        Err(e) => {
+            edit_guard.disarm();
+            return Ok(json!({
+                "comet": 1,
+                "kind": "error",
+                "message": e.message,
+                "saved_path": edited_path.to_string_lossy(),
+            }));
+        }
+    };
     if let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&ans) {
         if v.get("kind").and_then(|k| k.as_str()) == Some("pipe_stage") {
             spool_guard.disarm();
@@ -1595,10 +1491,10 @@ fn block_edit_push_cmd(args: &[String], json_errors: bool) -> Result<()> {
     for (k, v) in opts {
         match k.as_str() {
             "--terminal" => terminal = Some(v),
-            "--id" => id = v.parse::<u64>().ok(),
+            "--id" => id = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, "--id must be an integer").help(usage))?),
             "--orig" => orig_path = Some(PathBuf::from(v)),
             "--edited" => edited_path = Some(PathBuf::from(v)),
-            "--expected-stage" => expected_stage = v.parse::<usize>().ok(),
+            "--expected-stage" => expected_stage = Some(v.parse::<usize>().map_err(|_| Error::new(Code::BadArgs, "--expected-stage must be an integer").help(usage))?),
             _ => {}
         }
     }
@@ -1621,9 +1517,9 @@ fn block_edit_cmd(args: &[String]) -> Result<()> {
     for (k, v) in opts {
         match k.as_str() {
             "--terminal" => terminal = Some(v),
-            "--id" => id = v.parse::<u64>().ok(),
+            "--id" => id = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, "--id must be an integer").help(usage))?),
             "--tab" => tab = Some(v),
-            "--expected-stage" => expected_stage = v.parse::<usize>().ok(),
+            "--expected-stage" => expected_stage = Some(v.parse::<usize>().map_err(|_| Error::new(Code::BadArgs, "--expected-stage must be an integer").help(usage))?),
             "--read-only" => read_only = true,
             _ => {}
         }
@@ -1704,6 +1600,7 @@ fn block_edit_cmd(args: &[String]) -> Result<()> {
             "id": id,
             "changed": false,
             "error": v.get("message").and_then(|s| s.as_str()).unwrap_or("edit save failed"),
+            "saved_path": v.get("saved_path").and_then(|s| s.as_str()),
         }),
         Ok(_) => json!({
             "op": "block-edit-done",
@@ -2011,11 +1908,11 @@ fn block_pipe_clear_cmd(args: &[String], json_errors: bool) -> Result<()> {
         if k == "--terminal" {
             terminal = Some(v);
         } else if k == "--id" {
-            id = v.parse::<u64>().ok();
+            id = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, "--id must be an integer").help(usage))?);
         } else if k == "--all" {
             all = true;
         } else if k == "--expected-stage" {
-            expected_stage = v.parse::<usize>().ok();
+            expected_stage = Some(v.parse::<usize>().map_err(|_| Error::new(Code::BadArgs, "--expected-stage must be an integer").help(usage))?);
         }
     }
     let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;

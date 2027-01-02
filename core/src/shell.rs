@@ -308,7 +308,7 @@ if [[ "${PROMPT_COMMAND[*]:-}" != *__comet_precmd* ]]; then
   if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
     PROMPT_COMMAND=(__comet_precmd "${PROMPT_COMMAND[@]}" __comet_ready)
   else
-    PROMPT_COMMAND="__comet_precmd${PROMPT_COMMAND:+; $PROMPT_COMMAND}; __comet_ready"
+    PROMPT_COMMAND="__comet_precmd${PROMPT_COMMAND:+$'\n'$PROMPT_COMMAND}"$'\n'"__comet_ready"
   fi
 fi
 PS1="${PS1}\[\033]133;B\007\]"
@@ -455,13 +455,15 @@ fn apply_prompt_echo(buf: &mut String, chunk: &[u8]) {
 }
 
 /// Sanitize a Tab-completion prefix before writing to bash's PTY master fd:
-/// strip everything up through the last `\n` or `\r` so a multi-line prompt can
-/// never accidentally execute earlier lines when the user presses Tab.
-pub fn sanitize_complete_prefix(text: &str) -> &str {
-    match text.rfind(['\n', '\r']) {
+/// strip everything up through the last `\n` or `\r`, and filter out ALL control
+/// characters (`\x04`, `\x1b`, `\t`, `\x03`, etc.) so a prompt can never execute
+/// earlier lines or inject control sequences when Tab is pressed.
+pub fn sanitize_complete_prefix(text: &str) -> String {
+    let tail = match text.rfind(['\n', '\r']) {
         Some(idx) => &text[idx + 1..],
         None => text,
-    }
+    };
+    tail.chars().filter(|c| !c.is_control()).collect()
 }
 
 /// Format a command string for PTY execution. Single-line commands are sent
@@ -707,6 +709,7 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     let mut slave: i32 = -1;
     let rc = unsafe { openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null(), if has_tty { &ws } else { std::ptr::null() }) };
     if rc != 0 {
+        let _ = std::fs::remove_file(&in_sock_path);
         return Err(Error::new(Code::Io, format!("openpty failed: {}", std::io::Error::last_os_error())));
     }
 
@@ -781,21 +784,51 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     let sock_bg = sock.clone();
     let tx_handle = std::thread::Builder::new().name("comet-shell-tx".into()).spawn(move || {
         let (lock, cvar) = &*tx_bg;
+        let mut shutdown_deadline: Option<std::time::Instant> = None;
         loop {
-            let item = {
+            let (item, shutting_down) = {
                 let mut q = lock.lock().unwrap();
                 while q.items.is_empty() && !q.closed {
                     q = cvar.wait(q).unwrap();
+                }
+                let closing = q.closed;
+                if closing {
+                    // On shutdown, drop queued output chunks & intermediate noise so exit
+                    // completes within <=500ms even if comet-core serve is stalled/down.
+                    let mut final_reqs: VecDeque<TxItem> = VecDeque::new();
+                    for it in q.items.drain(..) {
+                        if let TxItem::Req(ref r) = it {
+                            if matches!(r, Request::TermDone { .. } | Request::TermMode { .. }) {
+                                final_reqs.push_back(it);
+                            }
+                        }
+                    }
+                    q.queued_bytes = 0;
+                    // Keep at most the last TermDone + last TermMode
+                    while final_reqs.len() > 2 {
+                        final_reqs.pop_front();
+                    }
+                    q.items = final_reqs;
                 }
                 match q.items.pop_front() {
                     Some(it) => {
                         if let TxItem::Chunk { ref data, .. } = it {
                             q.queued_bytes = q.queued_bytes.saturating_sub(data.len());
                         }
-                        it
+                        (it, closing)
                     }
                     None => break,
                 }
+            };
+            let timeout = if shutting_down {
+                let dl = *shutdown_deadline.get_or_insert_with(|| std::time::Instant::now() + Duration::from_millis(500));
+                let rem = dl.saturating_duration_since(std::time::Instant::now());
+                if rem.is_zero() {
+                    break;
+                }
+                rem.min(Duration::from_millis(250))
+            } else {
+                Duration::from_millis(1500)
             };
             let req = match item {
                 TxItem::Req(r) => r,
@@ -804,7 +837,7 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                     data_b64: b64_encode(&data),
                 },
             };
-            match proto::ask(&sock_bg, &req, Duration::from_millis(1500)) {
+            match proto::ask(&sock_bg, &req, timeout) {
                 Ok(ans) => {
                     if let Ok(v) = serde_json::from_str::<serde_json::Value>(&ans) {
                         if let Some(q) = v.get("quiet").and_then(|x| x.as_bool()) {
@@ -815,6 +848,9 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                 Err(_) => {
                     // Never keep suppressing terminal output if comet-core serve is down.
                     quiet_tx.store(false, Ordering::Relaxed);
+                    if shutting_down {
+                        break;
+                    }
                 }
             }
         }
@@ -892,7 +928,8 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     let mut no_echo = false;
     let mut raw_since: Option<std::time::Instant> = None;
     let mut tab_capture: Option<(std::time::Instant, Vec<u8>)> = None;
-    let mut remote_complete: Option<(std::time::Instant, Vec<String>, bool)> = None;
+    // (last_activity, items, saw_list, orig_prefix_len)
+    let mut remote_complete: Option<(std::time::Instant, Vec<String>, bool, usize)> = None;
     let mut pending_exec_cmd: Option<String> = None;
     let mut suggestions: Vec<String> = Vec::new();
     let mut suggest_idx: Option<usize> = None;
@@ -964,7 +1001,10 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
 
     loop {
         if TERM_SIG.swap(false, Ordering::SeqCst) {
-            unsafe { kill(pid, SIGHUP) };
+            unsafe {
+                kill(-pid, SIGHUP);
+                kill(pid, SIGHUP);
+            }
             break;
         }
         if WINCH.swap(false, Ordering::SeqCst) && has_tty {
@@ -989,10 +1029,13 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
         }
         // Settle remote Tab completion (from GPUI prompt) after bash finishes echoing
         if pr == 0 {
-            if let Some((since, _items, saw_list)) = remote_complete.as_ref() {
-                let wait_ms = if *saw_list { 60 } else { 150 };
+            if let Some((since, _items, saw_list, orig_len)) = remote_complete.as_ref() {
+                // Fast settle (60ms) once candidates arrived or bash already expanded the prefix inline;
+                // allow 280ms when still waiting on a cold lazy-loaded bash-completion function.
+                let grew_inline = prompt_buf.len() > *orig_len;
+                let wait_ms = if *saw_list || grew_inline { 60 } else { 280 };
                 if since.elapsed() >= Duration::from_millis(wait_ms) {
-                    let (_, items, _) = remote_complete.take().unwrap();
+                    let (_, items, _, _) = remote_complete.take().unwrap();
                     let completed = prompt_buf.clone();
                     suggestions = items.clone();
                     suggest_idx = None;
@@ -1070,7 +1113,7 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                                         prompt_buf.clear();
                                         in_prompt_input = true;
                                         tab_capture = Some((std::time::Instant::now(), Vec::new()));
-                                        remote_complete = Some((std::time::Instant::now(), Vec::new(), false));
+                                        remote_complete = Some((std::time::Instant::now(), Vec::new(), false, text.len()));
                                         write_all(master, text.as_bytes());
                                         write_all(master, b"\t");
                                     }
@@ -1119,7 +1162,13 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
         // User stdin → PTY master (stop polling stdin on EOF/HUP to avoid CPU spin)
         if stdin_open {
             if (fds[0].revents & POLLIN) != 0 {
-                let n = unsafe { read(0, buf.as_mut_ptr().cast(), buf.len()) };
+                let n = loop {
+                    let r = unsafe { read(0, buf.as_mut_ptr().cast(), buf.len()) };
+                    if r < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                        continue;
+                    }
+                    break r;
+                };
                 if n > 0 {
                     let slice = &buf[..n as usize];
                     if !running && !alt_screen {
@@ -1174,7 +1223,13 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
 
         // PTY master → scanner → stdout / serve
         if (fds[1].revents & POLLIN) != 0 {
-            let n = unsafe { read(master, buf.as_mut_ptr().cast(), buf.len()) };
+            let n = loop {
+                let r = unsafe { read(master, buf.as_mut_ptr().cast(), buf.len()) };
+                if r < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                break r;
+            };
             if n <= 0 {
                 break;
             }
@@ -1189,6 +1244,11 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                         prompt_buf.clear();
                         pending_exec_cmd = None;
                         raw_since = None;
+                        if alt_screen {
+                            // Recover cleanly if a TUI was SIGKILLed without exiting alternate screen
+                            alt_screen = false;
+                            write_all(1, b"\x1b[?1049l\x1b[?25h");
+                        }
                         raw_input = false;
                         no_echo = false;
                         // Keep comet-core's own /proc/<pid>/cwd synced with bash's $PWD so
@@ -1253,7 +1313,12 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                         in_prompt_input = false;
                         prompt_buf.clear();
                         raw_since = None;
-                        if raw_input || no_echo {
+                        if alt_screen || raw_input || no_echo {
+                            if alt_screen {
+                                // Recover cleanly if a TUI was SIGKILLed without exiting alternate screen
+                                alt_screen = false;
+                                write_all(1, b"\x1b[?1049l\x1b[?25h");
+                            }
                             raw_input = false;
                             no_echo = false;
                             send_req(Request::TermMode { terminal: terminal_id.clone(), alt_screen, raw_input, no_echo, cwd: None });
@@ -1450,10 +1515,21 @@ mod tests {
     }
 
     #[test]
-    fn sanitize_complete_prefix_strips_prior_lines() {
+    fn sanitize_complete_prefix_strips_prior_lines_and_controls() {
         assert_eq!(sanitize_complete_prefix("ls --co"), "ls --co");
         assert_eq!(sanitize_complete_prefix("echo hi\nls --co"), "ls --co");
         assert_eq!(sanitize_complete_prefix("a\r\nb\r\ncat RE"), "cat RE");
         assert_eq!(sanitize_complete_prefix("echo hi\n"), "");
+        assert_eq!(sanitize_complete_prefix("ls \x04\x1b[A\t--co"), "ls [A--co");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn bash_init_joins_prompt_command_with_newlines() {
+        assert!(
+            !BASH_INIT.contains("PROMPT_COMMAND:+; $PROMPT_COMMAND"),
+            "BASH_INIT must not concatenate PROMPT_COMMAND with '; ' (causes ';;' syntax error)"
+        );
+        assert!(BASH_INIT.contains("PROMPT_COMMAND:+$'\\n'$PROMPT_COMMAND"));
     }
 }

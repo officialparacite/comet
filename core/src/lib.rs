@@ -27,6 +27,7 @@ pub mod replay;
 pub mod run;
 pub mod scrub;
 pub mod serve;
+pub(crate) mod serve_blocks;
 pub mod settings;
 pub mod shell;
 pub mod space;

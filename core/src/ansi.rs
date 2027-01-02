@@ -64,7 +64,7 @@ impl Style {
                         let is_fg = c == 38;
                         match subs.get(1).copied().flatten() {
                             Some(5) => {
-                                if let Some(idx) = subs.get(2).copied().flatten() {
+                                if let Some(idx) = subs.get(2).copied().flatten().filter(|&v| v <= 255) {
                                     let hex = ansi256_hex(idx as u8);
                                     if is_fg { self.fg = Some(hex); } else { self.bg = Some(hex); }
                                 }
@@ -121,7 +121,7 @@ impl Style {
                     let is_fg = code == 38;
                     let sub = parts.get(i + 1).and_then(|s| s.parse::<u16>().ok());
                     if sub == Some(5) {
-                        if let Some(idx) = parts.get(i + 2).and_then(|s| s.parse::<u16>().ok()) {
+                        if let Some(idx) = parts.get(i + 2).and_then(|s| s.parse::<u16>().ok()).filter(|&v| v <= 255) {
                             let hex = ansi256_hex(idx as u8);
                             if is_fg { self.fg = Some(hex); } else { self.bg = Some(hex); }
                         }
@@ -245,10 +245,12 @@ pub fn safe_tail_drop_len(buf: &[u8], min_drop: usize) -> usize {
 enum ScanState {
     Ground,
     Esc,
-    EscCharset,
+    EscIntermediate,
     Csi,
     Osc,
     OscEsc,
+    StringSeq,
+    StringSeqEsc,
 }
 
 trait AnsiSink {
@@ -272,6 +274,7 @@ trait AnsiSink {
 struct AnsiScanner {
     st: ScanState,
     csi: String,
+    str_seq_len: usize,
     style: Style,
     track_style: bool,
     pending_cr: bool,
@@ -285,6 +288,7 @@ impl AnsiScanner {
         Self {
             st: ScanState::Ground,
             csi: String::with_capacity(32),
+            str_seq_len: 0,
             style: init_style,
             track_style,
             pending_cr: false,
@@ -324,11 +328,19 @@ impl AnsiScanner {
                     self.csi.clear();
                 }
                 ']' => self.st = ScanState::Osc,
-                '(' | ')' | '*' | '+' | '#' => self.st = ScanState::EscCharset,
+                // DCS (`P`), SOS (`X`), PM (`^`), APC (`_`) — skip until ST (`ESC \`)
+                'P' | 'X' | '^' | '_' => {
+                    self.st = ScanState::StringSeq;
+                    self.str_seq_len = 0;
+                }
+                // ECMA-48 nF intermediate bytes (`0x20..=0x2F`, e.g. `ESC % G`, `ESC ( B`, `ESC # 8`)
+                ' '..='/' => self.st = ScanState::EscIntermediate,
                 _ => self.st = ScanState::Ground,
             },
-            ScanState::EscCharset => {
-                self.st = ScanState::Ground;
+            ScanState::EscIntermediate => {
+                if !(' '..='/').contains(&ch) {
+                    self.st = ScanState::Ground;
+                }
             }
             ScanState::Csi => {
                 if ('@'..='~').contains(&ch) {
@@ -354,6 +366,22 @@ impl AnsiScanner {
                     self.st = ScanState::Ground;
                 } else if ch != '\x1b' {
                     self.st = ScanState::Osc;
+                }
+            }
+            ScanState::StringSeq => {
+                self.str_seq_len += 1;
+                if ch == '\x1b' {
+                    self.st = ScanState::StringSeqEsc;
+                } else if self.str_seq_len > 65_536 {
+                    // Safety cap so an unterminated DCS/APC cannot swallow the entire output
+                    self.st = ScanState::Ground;
+                }
+            }
+            ScanState::StringSeqEsc => {
+                if ch == '\\' {
+                    self.st = ScanState::Ground;
+                } else if ch != '\x1b' {
+                    self.st = ScanState::StringSeq;
                 }
             }
         }
@@ -451,11 +479,16 @@ pub fn strip_ansi_stream<R: std::io::Read, W: std::io::Write>(
         writer: W,
         cur: Vec<u8>,
         flushed_mid_line: bool,
+        write_err: Option<std::io::Error>,
     }
     impl<W: std::io::Write> StripSink<W> {
         fn flush_if_huge(&mut self) {
             if self.cur.len() >= MAX_STRIP_LINE_BYTES {
-                let _ = self.writer.write_all(&self.cur);
+                if self.write_err.is_none() {
+                    if let Err(e) = self.writer.write_all(&self.cur) {
+                        self.write_err = Some(e);
+                    }
+                }
                 self.cur.clear();
                 self.flushed_mid_line = true;
             }
@@ -477,6 +510,9 @@ pub fn strip_ansi_stream<R: std::io::Read, W: std::io::Write>(
             self.flush_if_huge();
         }
         fn on_newline(&mut self, _byte_pos: u64, _style: &Style) -> std::io::Result<bool> {
+            if let Some(e) = self.write_err.take() {
+                return Err(e);
+            }
             self.writer.write_all(&self.cur)?;
             self.writer.write_all(b"\n")?;
             self.cur.clear();
@@ -484,6 +520,9 @@ pub fn strip_ansi_stream<R: std::io::Read, W: std::io::Write>(
             Ok(true)
         }
         fn on_eof(&mut self, _style: &Style) -> std::io::Result<()> {
+            if let Some(e) = self.write_err.take() {
+                return Err(e);
+            }
             if !self.cur.is_empty() || self.flushed_mid_line {
                 if !self.cur.is_empty() {
                     self.writer.write_all(&self.cur)?;
@@ -497,6 +536,7 @@ pub fn strip_ansi_stream<R: std::io::Read, W: std::io::Write>(
         writer,
         cur: Vec::with_capacity(256),
         flushed_mid_line: false,
+        write_err: None,
     };
     AnsiScanner::new(Style::default(), false).scan_reader(reader, &mut sink)
 }
@@ -1095,5 +1135,33 @@ mod tests {
         assert!(lines[0].spans[0].bold);
         assert_eq!(lines[0].spans[1].text, " plainok");
         assert_eq!(strip_ansi(raw), "hi still plainok");
+    }
+
+    #[test]
+    fn handles_ecma48_intermediates_dcs_apc_and_out_of_range_sgr256() {
+        // ESC % G (UTF-8 select), DCS (ESC P ... ESC \), APC (ESC _ ... ESC \), and 38:5:300 (ignored, not wrapped to 44)
+        let raw = b"\x1b%Ghello\x1bP1+q544e\x1b\\ world\x1b_Gi=1;AAAA\x1b\\!\x1b[38:5:300m plain\x1b[0m\n";
+        let (lines, _) = parse_ansi(raw, 10);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].spans[0].text, "hello world! plain");
+        assert_eq!(lines[0].spans[0].fg, None, "38:5:300 must not wrap around as u8");
+        assert_eq!(strip_ansi(raw), "hello world! plain");
+    }
+
+    #[test]
+    fn strip_ansi_stream_propagates_flush_if_huge_error() {
+        struct FailWriter;
+        impl std::io::Write for FailWriter {
+            fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "boom"))
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        // >1 MiB single line with no trailing newline triggers flush_if_huge inside on_char
+        let big = vec![b'x'; 1024 * 1024 + 64];
+        let res = strip_ansi_stream(big.as_slice(), FailWriter);
+        assert!(res.is_err(), "flush_if_huge write failure must propagate from strip_ansi_stream");
     }
 }

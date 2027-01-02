@@ -6,6 +6,7 @@
 use crate::visualizers::{build_body_counted, command_accent, VisualBody};
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Hiding a terminal's own output only counts while Comet's view has asked for
@@ -73,6 +74,9 @@ fn is_zero_u32(n: &u32) -> bool {
 fn is_zero_usize(n: &usize) -> bool {
     *n == 0
 }
+fn serialize_arc<T: Serialize, S: serde::Serializer>(val: &Arc<T>, s: S) -> Result<S::Ok, S::Error> {
+    val.as_ref().serialize(s)
+}
 
 pub fn errno_name(errno: i32) -> &'static str {
     match errno {
@@ -104,7 +108,120 @@ pub struct PipeStage {
     pub edited: bool,
     pub diff_added: usize,
     pub diff_removed: usize,
-    pub cached_render: Option<(String, VisualBody, usize)>,
+    pub cached_render: Option<(String, Arc<VisualBody>, usize)>,
+}
+
+/// Shared rolling RAM tail (`<= MAX_OUTPUT_BYTES`) + bounded disk spooler (`<= MAX_SPOOL_BYTES`).
+/// Used by `TermBlock::on_chunk`, `block-pipe`, and `block-edit-push` so all three paths
+/// share identical UTF-8/line-aligned eviction and `0600` private spool handling.
+#[derive(Debug, Default)]
+pub struct SpoolBuffer {
+    pub output: Vec<u8>,
+    pub total_bytes: usize,
+    pub total_lines: usize,
+    pub truncated: bool,
+    pub spool_path: Option<std::path::PathBuf>,
+    pub spool_file: Option<std::fs::File>,
+    pub spool_bytes: usize,
+}
+
+impl SpoolBuffer {
+    pub fn push_bytes<F>(&mut self, data: &[u8], make_path: F)
+    where
+        F: FnOnce() -> std::path::PathBuf,
+    {
+        if data.is_empty() {
+            return;
+        }
+        let n = data.len();
+        self.total_bytes = self.total_bytes.saturating_add(n);
+        self.total_lines = self.total_lines.saturating_add(data.iter().filter(|&&c| c == b'\n').count());
+        if self.spool_path.is_some() || self.output.len().saturating_add(n) > MAX_OUTPUT_BYTES {
+            self.append_spool(data, make_path);
+        }
+        if self.output.len() >= MAX_OUTPUT_BYTES {
+            self.truncated = true;
+            let drop_n = n.min(self.output.len() / 2).max(1);
+            let aligned = crate::ansi::safe_tail_drop_len(&self.output, drop_n);
+            self.output.drain(..aligned);
+        }
+        let room = MAX_OUTPUT_BYTES.saturating_sub(self.output.len());
+        let take = n.min(room);
+        self.output.extend_from_slice(&data[..take]);
+        if take < n {
+            self.truncated = true;
+            if n >= MAX_OUTPUT_BYTES {
+                let raw_tail = &data[n - MAX_OUTPUT_BYTES..];
+                let skip = crate::ansi::safe_tail_drop_len(raw_tail, 1).min(raw_tail.len());
+                self.output.clear();
+                self.output.extend_from_slice(&raw_tail[skip..]);
+            } else {
+                let extra = n - take;
+                let drain_n = extra.min(self.output.len());
+                let aligned = crate::ansi::safe_tail_drop_len(&self.output, drain_n);
+                self.output.drain(..aligned);
+                self.output.extend_from_slice(&data[take..]);
+            }
+        }
+    }
+
+    fn append_spool<F>(&mut self, data: &[u8], make_path: F)
+    where
+        F: FnOnce() -> std::path::PathBuf,
+    {
+        if self.spool_bytes >= MAX_SPOOL_BYTES || data.is_empty() {
+            return;
+        }
+        use std::io::Write;
+        if self.spool_file.is_none() && self.spool_path.is_none() {
+            let p = make_path();
+            if let Some(dir) = p.parent() {
+                if std::fs::create_dir_all(dir).is_err() {
+                    return;
+                }
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+                }
+            }
+            let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .write(true)
+                .truncate(true)
+                .open(&p)
+            else {
+                return;
+            };
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
+            }
+            let init_take = self.output.len().min(MAX_SPOOL_BYTES);
+            if f.write_all(&self.output[..init_take]).is_err() {
+                let _ = std::fs::remove_file(&p);
+                return;
+            }
+            self.spool_bytes = init_take;
+            self.spool_path = Some(p);
+            self.spool_file = Some(f);
+        }
+        let room = MAX_SPOOL_BYTES.saturating_sub(self.spool_bytes);
+        let take = data.len().min(room);
+        if take == 0 {
+            return;
+        }
+        if let Some(f) = self.spool_file.as_mut() {
+            if f.write_all(&data[..take]).is_ok() {
+                self.spool_bytes += take;
+            }
+        }
+    }
+
+    pub fn close_file(&mut self) {
+        self.spool_file = None;
+    }
 }
 
 /// Input source for streaming a block or pipe stage without loading 64 MiB into RAM.
@@ -124,16 +241,10 @@ pub struct TermBlock {
     pub ended_ms: Option<i64>,
     pub exit_code: Option<i32>,
     pub signal: Option<i32>,
-    pub output: Vec<u8>,
-    pub total_bytes: usize,
-    pub total_lines: usize,
-    pub spool_path: Option<std::path::PathBuf>,
-    pub spool_file: Option<std::fs::File>,
-    pub spool_bytes: usize,
-    pub truncated: bool,
+    pub buf: SpoolBuffer,
     pub pipe_stages: Vec<PipeStage>,
     pub pipe_idx: usize,
-    pub cached_render: Option<(String, VisualBody, usize)>,
+    pub cached_render: Option<(String, Arc<VisualBody>, usize)>,
     pub accent: &'static str,
     pub procs: Vec<BlockProc>,
     pub mutated: Vec<BlockFile>,
@@ -227,7 +338,8 @@ pub struct BlockView {
     pub live_state: Option<String>,
     pub cpu: u16,
     pub rss_mb: u32,
-    pub body: VisualBody,
+    #[serde(serialize_with = "serialize_arc")]
+    pub body: Arc<VisualBody>,
     pub procs: Vec<BlockProc>,
     pub mutated: Vec<BlockFile>,
     pub refused: Vec<BlockRefusal>,
@@ -320,61 +432,11 @@ fn remove_stage_spool(st: &PipeStage) {
 }
 
 fn remove_spool(b: &TermBlock) {
-    if let Some(p) = &b.spool_path {
+    if let Some(p) = &b.buf.spool_path {
         let _ = std::fs::remove_file(p);
     }
     for st in &b.pipe_stages {
         remove_stage_spool(st);
-    }
-}
-
-fn append_spool(b: &mut TermBlock, data: &[u8]) {
-    if b.spool_bytes >= MAX_SPOOL_BYTES || data.is_empty() {
-        return;
-    }
-    use std::io::Write;
-    if b.spool_file.is_none() {
-        let dir = spool_dir();
-        if std::fs::create_dir_all(&dir).is_err() {
-            return;
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
-        }
-        let p = dir.join(format!("p{}-block-{}.log", std::process::id(), b.id));
-        let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(&p)
-        else {
-            return;
-        };
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
-        }
-        let init_take = b.output.len().min(MAX_SPOOL_BYTES);
-        if f.write_all(&b.output[..init_take]).is_err() {
-            let _ = std::fs::remove_file(&p);
-            return;
-        }
-        b.spool_bytes = init_take;
-        b.spool_path = Some(p);
-        b.spool_file = Some(f);
-    }
-    let room = MAX_SPOOL_BYTES.saturating_sub(b.spool_bytes);
-    let take = data.len().min(room);
-    if take == 0 {
-        return;
-    }
-    if let Some(f) = b.spool_file.as_mut() {
-        if f.write_all(&data[..take]).is_ok() {
-            b.spool_bytes += take;
-        }
     }
 }
 
@@ -393,25 +455,41 @@ impl BlocksStore {
         Self::default()
     }
 
-    fn ensure_term(&mut self, terminal: &str, now_ms: i64) -> &mut TermState {
-        if self.terms.contains_key(terminal) {
-            // LRU touch: move active terminal to back so transient closed tabs never evict it.
-            if self.order.back().map(String::as_str) != Some(terminal) {
-                if let Some(pos) = self.order.iter().position(|t| t == terminal) {
-                    if let Some(t) = self.order.remove(pos) {
-                        self.order.push_back(t);
-                    }
+    fn touch_order(&mut self, terminal: &str) {
+        if self.order.back().map(String::as_str) != Some(terminal) {
+            if let Some(pos) = self.order.iter().position(|t| t == terminal) {
+                if let Some(t) = self.order.remove(pos) {
+                    self.order.push_back(t);
                 }
             }
+        }
+    }
+
+    fn evict_one_term(&mut self) {
+        // Prefer evicting the oldest terminal that is neither running a live command nor actively viewed.
+        let is_running = |t: &TermState| t.blocks.back().is_some_and(|b| b.ended_ms.is_none());
+        let is_viewed = |t: &TermState| t.viewed.is_some_and(|v| v.elapsed() < VIEW_LEASE);
+        let victim_pos = self
+            .order
+            .iter()
+            .position(|k| self.terms.get(k).is_some_and(|t| !is_running(t) && !is_viewed(t)))
+            .or_else(|| self.order.iter().position(|k| self.terms.get(k).is_some_and(|t| !is_running(t))))
+            .unwrap_or(0);
+        if let Some(old) = self.order.remove(victim_pos) {
+            if let Some(removed) = self.terms.remove(&old) {
+                for b in &removed.blocks {
+                    remove_spool(b);
+                }
+            }
+        }
+    }
+
+    fn ensure_term(&mut self, terminal: &str, now_ms: i64) -> &mut TermState {
+        if self.terms.contains_key(terminal) {
+            self.touch_order(terminal);
         } else {
             if self.terms.len() >= MAX_TERMINALS {
-                if let Some(old) = self.order.pop_front() {
-                    if let Some(removed) = self.terms.remove(&old) {
-                        for b in &removed.blocks {
-                            remove_spool(b);
-                        }
-                    }
-                }
+                self.evict_one_term();
             }
             self.order.push_back(terminal.to_string());
             self.terms.insert(terminal.to_string(), TermState::default());
@@ -455,7 +533,7 @@ impl BlocksStore {
         // Close any dangling running block cleanly
         if let Some(prev) = st.blocks.back_mut().filter(|b| b.ended_ms.is_none()) {
             prev.ended_ms = Some(at_ms);
-            prev.spool_file = None;
+            prev.buf.close_file();
         }
         while st.blocks.len() >= MAX_BLOCKS_PER_TERM {
             if let Some(evicted) = st.blocks.pop_front() {
@@ -471,13 +549,7 @@ impl BlocksStore {
             ended_ms: None,
             exit_code: None,
             signal: None,
-            output: Vec::new(),
-            total_bytes: 0,
-            total_lines: 0,
-            spool_path: None,
-            spool_file: None,
-            spool_bytes: 0,
-            truncated: false,
+            buf: SpoolBuffer::default(),
             pipe_stages: Vec::new(),
             pipe_idx: 0,
             cached_render: None,
@@ -496,37 +568,8 @@ impl BlocksStore {
         let st = self.ensure_term(terminal, now_ms);
         let Some(b) = st.blocks.back_mut() else { return };
         b.cached_render = None;
-        b.total_bytes = b.total_bytes.saturating_add(data.len());
-        b.total_lines = b.total_lines.saturating_add(data.iter().filter(|&&c| c == b'\n').count());
-        if b.spool_path.is_some() || b.output.len().saturating_add(data.len()) > MAX_OUTPUT_BYTES {
-            append_spool(b, data);
-        }
-        if b.output.len() >= MAX_OUTPUT_BYTES {
-            b.truncated = true;
-            // Keep rolling tail of output while streaming large builds (aligned to line/UTF-8 boundary)
-            let drop_n = data.len().min(b.output.len() / 2).max(1);
-            let aligned = crate::ansi::safe_tail_drop_len(&b.output, drop_n);
-            b.output.drain(..aligned);
-        }
-        let room = MAX_OUTPUT_BYTES.saturating_sub(b.output.len());
-        let take = data.len().min(room);
-        b.output.extend_from_slice(&data[..take]);
-        if take < data.len() {
-            b.truncated = true;
-            // Keep the newest tail bytes in RAM even if a single chunk exceeded room
-            if data.len() >= MAX_OUTPUT_BYTES {
-                let raw_tail = &data[data.len() - MAX_OUTPUT_BYTES..];
-                let skip = crate::ansi::safe_tail_drop_len(raw_tail, 1).min(raw_tail.len());
-                b.output.clear();
-                b.output.extend_from_slice(&raw_tail[skip..]);
-            } else {
-                let extra = data.len() - take;
-                let drain_n = extra.min(b.output.len());
-                let aligned = crate::ansi::safe_tail_drop_len(&b.output, drain_n);
-                b.output.drain(..aligned);
-                b.output.extend_from_slice(&data[take..]);
-            }
-        }
+        let bid = b.id;
+        b.buf.push_bytes(data, || spool_dir().join(format!("p{}-block-{bid}.log", std::process::id())));
         st.seq += 1;
     }
 
@@ -535,7 +578,7 @@ impl BlocksStore {
         if let Some(b) = st.blocks.back_mut().filter(|b| b.ended_ms.is_none()) {
             b.ended_ms = Some(at_ms.max(b.started_ms));
             b.exit_code = Some(exit_code);
-            b.spool_file = None;
+            b.buf.close_file();
             b.cached_render = None;
             if exit_code != 0 {
                 b.accent = "red";
@@ -642,9 +685,9 @@ impl BlocksStore {
                 _ => PipeSource::InMem(ps.output.clone()),
             }
         } else {
-            match &b.spool_path {
+            match &b.buf.spool_path {
                 Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
-                _ => PipeSource::InMem(b.output.clone()),
+                _ => PipeSource::InMem(b.buf.output.clone()),
             }
         };
         Some((b.cwd.clone(), idx, source))
@@ -681,10 +724,16 @@ impl BlocksStore {
         replace_stage: Option<usize>,
         now_ms: i64,
     ) -> std::result::Result<(usize, usize), &'static str> {
-        let Some(st) = self.terms.get_mut(terminal) else {
+        if replace_stage == Some(0) {
+            remove_stage_spool(&stage);
+            return Err("replace_stage must be >= 1");
+        }
+        if !self.terms.contains_key(terminal) {
             remove_stage_spool(&stage);
             return Err("terminal not found");
-        };
+        }
+        self.touch_order(terminal);
+        let st = self.terms.get_mut(terminal).unwrap();
         st.last_touch_ms = now_ms;
         let Some(b) = st.blocks.iter_mut().find(|b| b.id == block_id) else {
             remove_stage_spool(&stage);
@@ -696,7 +745,7 @@ impl BlocksStore {
                 return Err("stage changed while editing");
             }
         }
-        if let Some(rep) = replace_stage.filter(|&r| r > 0) {
+        if let Some(rep) = replace_stage {
             if rep > b.pipe_stages.len() {
                 remove_stage_spool(&stage);
                 return Err("stage changed while editing");
@@ -726,7 +775,7 @@ impl BlocksStore {
         let mut out = std::collections::HashSet::new();
         for st in self.terms.values() {
             for b in &st.blocks {
-                if let Some(p) = &b.spool_path {
+                if let Some(p) = &b.buf.spool_path {
                     out.insert(p.clone());
                 }
                 for ps in &b.pipe_stages {
@@ -746,12 +795,16 @@ impl BlocksStore {
         if b.pipe_idx > 0 && b.pipe_idx <= b.pipe_stages.len() {
             Some(b.pipe_stages[b.pipe_idx - 1].total_lines)
         } else {
-            Some(b.total_lines)
+            Some(b.buf.total_lines)
         }
     }
 
     /// Step backward (`delta < 0`, `H`) or forward (`delta > 0`, `L`) through a block's pipe stages.
     pub fn step_pipe_stage(&mut self, terminal: &str, block_id: u64, delta: i32, now_ms: i64) -> Option<(usize, usize)> {
+        if !self.terms.contains_key(terminal) {
+            return None;
+        }
+        self.touch_order(terminal);
         let st = self.terms.get_mut(terminal)?;
         st.last_touch_ms = now_ms;
         let b = st.blocks.iter_mut().find(|b| b.id == block_id)?;
@@ -777,6 +830,10 @@ impl BlocksStore {
         expected_stage: Option<usize>,
         now_ms: i64,
     ) -> Option<(usize, usize)> {
+        if !self.terms.contains_key(terminal) {
+            return None;
+        }
+        self.touch_order(terminal);
         let st = self.terms.get_mut(terminal)?;
         st.last_touch_ms = now_ms;
         let b = st.blocks.iter_mut().find(|b| b.id == block_id)?;
@@ -823,9 +880,9 @@ impl BlocksStore {
             format!("stage {} ({})", b.pipe_idx, cur_ps.cmd)
         };
         let (prev_src, prev_label) = if b.pipe_idx == 1 {
-            let src = match &b.spool_path {
+            let src = match &b.buf.spool_path {
                 Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
-                _ => PipeSource::InMem(b.output.clone()),
+                _ => PipeSource::InMem(b.buf.output.clone()),
             };
             (src, "stage 0 (original)".to_string())
         } else {
@@ -859,9 +916,9 @@ impl BlocksStore {
             };
             return Some((String::new(), source, false));
         }
-        let source = match &b.spool_path {
+        let source = match &b.buf.spool_path {
             Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
-            _ => PipeSource::InMem(b.output.clone()),
+            _ => PipeSource::InMem(b.buf.output.clone()),
         };
         Some((String::new(), source, running))
     }
@@ -891,8 +948,8 @@ impl BlocksStore {
                 continue;
             }
             let pid = b.procs.iter().rev().find(|p| p.running).map(|p| p.pid);
-            let tail_start = b.output.len().saturating_sub(2048);
-            let plain = crate::ansi::strip_ansi(&b.output[tail_start..]);
+            let tail_start = b.buf.output.len().saturating_sub(2048);
+            let plain = crate::ansi::strip_ansi(&b.buf.output[tail_start..]);
             let line = plain
                 .lines()
                 .rev()
@@ -1046,33 +1103,38 @@ impl BlocksStore {
                 let ps = &mut b.pipe_stages[b.pipe_idx - 1];
                 if let Some((ctab, cbody, clines)) = &ps.cached_render {
                     if ctab == tab {
-                        (cbody.clone(), *clines)
+                        (Arc::clone(cbody), *clines)
                     } else {
                         let (bd, tl) = build_body_counted(&b.cmd, &b.cwd, &ps.output, tab, max_lines);
-                        ps.cached_render = Some((tab.to_string(), bd.clone(), tl));
-                        (bd, tl)
+                        let arc = Arc::new(bd);
+                        ps.cached_render = Some((tab.to_string(), Arc::clone(&arc), tl));
+                        (arc, tl)
                     }
                 } else {
                     let (bd, tl) = build_body_counted(&b.cmd, &b.cwd, &ps.output, tab, max_lines);
-                    ps.cached_render = Some((tab.to_string(), bd.clone(), tl));
-                    (bd, tl)
+                    let arc = Arc::new(bd);
+                    ps.cached_render = Some((tab.to_string(), Arc::clone(&arc), tl));
+                    (arc, tl)
                 }
             } else if !running {
                 if let Some((ctab, cbody, clines)) = &b.cached_render {
                     if ctab == tab {
-                        (cbody.clone(), *clines)
+                        (Arc::clone(cbody), *clines)
                     } else {
-                        let (bd, tl) = build_body_counted(&b.cmd, &b.cwd, &b.output, tab, max_lines);
-                        b.cached_render = Some((tab.to_string(), bd.clone(), tl));
-                        (bd, tl)
+                        let (bd, tl) = build_body_counted(&b.cmd, &b.cwd, &b.buf.output, tab, max_lines);
+                        let arc = Arc::new(bd);
+                        b.cached_render = Some((tab.to_string(), Arc::clone(&arc), tl));
+                        (arc, tl)
                     }
                 } else {
-                    let (bd, tl) = build_body_counted(&b.cmd, &b.cwd, &b.output, tab, max_lines);
-                    b.cached_render = Some((tab.to_string(), bd.clone(), tl));
-                    (bd, tl)
+                    let (bd, tl) = build_body_counted(&b.cmd, &b.cwd, &b.buf.output, tab, max_lines);
+                    let arc = Arc::new(bd);
+                    b.cached_render = Some((tab.to_string(), Arc::clone(&arc), tl));
+                    (arc, tl)
                 }
             } else {
-                build_body_counted(&b.cmd, &b.cwd, &b.output, tab, max_lines)
+                let (bd, tl) = build_body_counted(&b.cmd, &b.cwd, &b.buf.output, tab, max_lines);
+                (Arc::new(bd), tl)
             };
             let active_ps = has_stage.then(|| &b.pipe_stages[b.pipe_idx - 1]);
             let prim = b.procs.iter().find(|p| p.running).or_else(|| b.procs.first());
@@ -1084,10 +1146,10 @@ impl BlocksStore {
                     ps.spool_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
                 ),
                 None => (
-                    b.truncated,
-                    b.total_bytes,
-                    if b.spool_path.is_some() { b.total_lines.max(body_total_lines) } else { body_total_lines },
-                    b.spool_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                    b.buf.truncated,
+                    b.buf.total_bytes,
+                    if b.buf.spool_path.is_some() { b.buf.total_lines.max(body_total_lines) } else { body_total_lines },
+                    b.buf.spool_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
                 ),
             };
             views.push(BlockView {
@@ -1253,7 +1315,8 @@ pub fn search_history_with_live(live_cmds: Vec<String>, query: &str, limit: usiz
                 let text = String::from_utf8_lossy(slice);
                 for line in text.lines().rev() {
                     let t = line.trim();
-                    if t.is_empty() || t.starts_with('#') {
+                    let is_bash_ts = t.starts_with('#') && t.len() > 1 && t[1..].bytes().all(|b| b.is_ascii_digit());
+                    if t.is_empty() || is_bash_ts {
                         continue;
                     }
                     if seen.insert(t.to_string()) {
@@ -1312,41 +1375,89 @@ pub fn search_files(cwd: &str, query: &str, limit: usize) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
 
     let run_list = |bin: &str, args: &[&str]| -> Option<Vec<String>> {
-        let mut child = std::process::Command::new(bin)
-            .args(args)
+        use std::sync::mpsc;
+        const LIST_TIMEOUT: Duration = Duration::from_millis(2500);
+        let mut cmd = std::process::Command::new(bin);
+        cmd.args(args)
             .current_dir(root)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
-        let stdout = child.stdout.take()?;
-        let mut br = BufReader::with_capacity(64 * 1024, stdout);
-        let mut items = Vec::new();
-        let mut line = String::new();
-        let mut total_bytes = 0usize;
-        let mut capped = false;
-        loop {
-            line.clear();
-            let n = br.read_line(&mut line).unwrap_or(0);
-            if n == 0 {
-                break;
+            .stderr(Stdio::null());
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            extern "C" {
+                fn setsid() -> i32;
             }
-            total_bytes = total_bytes.saturating_add(n);
-            let t = line.trim().trim_start_matches("./");
-            if !t.is_empty() {
-                items.push(t.to_string());
-            }
-            if items.len() >= MAX_LIST_ITEMS || total_bytes >= MAX_LIST_BYTES {
-                capped = true;
-                break;
+            unsafe {
+                cmd.pre_exec(|| {
+                    setsid();
+                    Ok(())
+                });
             }
         }
-        drop(br);
-        if capped {
+        let mut child = cmd.spawn().ok()?;
+        let pgid = child.id() as i32;
+        let stdout = child.stdout.take()?;
+        let (tx, rx) = mpsc::channel::<(Vec<String>, bool)>();
+        let reader_handle = std::thread::Builder::new()
+            .name("comet-files-read".into())
+            .spawn(move || {
+                let mut br = BufReader::with_capacity(64 * 1024, stdout);
+                let mut items = Vec::new();
+                let mut line_buf = Vec::with_capacity(256);
+                let mut total_bytes = 0usize;
+                let mut capped = false;
+                loop {
+                    line_buf.clear();
+                    let n = br.read_until(b'\n', &mut line_buf).unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    total_bytes = total_bytes.saturating_add(n);
+                    let decoded = String::from_utf8_lossy(&line_buf);
+                    let t = decoded.trim().trim_start_matches("./");
+                    if !t.is_empty() {
+                        items.push(t.to_string());
+                    }
+                    if items.len() >= MAX_LIST_ITEMS || total_bytes >= MAX_LIST_BYTES {
+                        capped = true;
+                        break;
+                    }
+                }
+                let _ = tx.send((items, capped));
+            })
+            .ok()?;
+
+        let kill_group = |p: i32| {
+            #[cfg(unix)]
+            {
+                extern "C" {
+                    fn killpg(pgrp: i32, sig: i32) -> i32;
+                }
+                unsafe {
+                    killpg(p, 9);
+                }
+            }
+        };
+
+        let (items, timed_out_or_capped) = match rx.recv_timeout(LIST_TIMEOUT) {
+            Ok((items, capped)) => (items, capped),
+            Err(_) => {
+                kill_group(pgid);
+                let _ = child.kill();
+                let _ = child.wait();
+                let partial = rx.recv_timeout(Duration::from_millis(150)).map(|(v, _)| v).unwrap_or_default();
+                let _ = reader_handle.join();
+                return (!partial.is_empty()).then_some(partial);
+            }
+        };
+        if timed_out_or_capped {
+            kill_group(pgid);
             let _ = child.kill();
         }
         let status = child.wait().ok()?;
+        let _ = reader_handle.join();
         if !status.success() && items.is_empty() {
             return None;
         }
@@ -1539,7 +1650,7 @@ mod tests {
         assert!(std::path::Path::new(&sp).exists(), "spool file should exist on disk");
 
         // RAM buffer stays bounded while keeping the tail
-        assert!(store.terms["t-spool"].blocks.back().unwrap().output.len() <= MAX_OUTPUT_BYTES);
+        assert!(store.terms["t-spool"].blocks.back().unwrap().buf.output.len() <= MAX_OUTPUT_BYTES);
 
         // Full export preserves BOTH the very first line and the very last line
         let (exported, running) = store.export_block_output("t-spool", bid).unwrap();
@@ -1702,7 +1813,7 @@ mod tests {
         std::fs::write(&b_sp, b"block").unwrap();
         std::fs::write(&s_sp, b"stage").unwrap();
         if let Some(b) = store.terms.get_mut("t-sp").and_then(|t| t.blocks.back_mut()) {
-            b.spool_path = Some(b_sp.clone());
+            b.buf.spool_path = Some(b_sp.clone());
         }
         let st = PipeStage {
             cmd: "cat".into(),
@@ -1744,5 +1855,64 @@ mod tests {
         assert!(store.terms.contains_key("primary"), "active primary terminal must not be evicted by closed tabs");
         assert!(!store.terms.contains_key("transient-0"), "oldest idle transient terminal should be evicted");
         assert_eq!(store.terms.len(), MAX_TERMINALS);
+    }
+
+    #[test]
+    fn lru_eviction_prefers_idle_over_running_terminal() {
+        let mut store = BlocksStore::new();
+        store.on_start("running-old", "sleep 60".into(), "/tmp".into(), None, 1);
+        for i in 0..MAX_TERMINALS {
+            let tid = format!("idle-{i}");
+            store.on_start(&tid, "echo ok".into(), "/tmp".into(), None, (i as i64) * 10 + 10);
+            store.on_done(&tid, 0, (i as i64) * 10 + 11);
+        }
+        assert!(store.terms.contains_key("running-old"), "running terminal must not be evicted while idle terminals exist");
+        assert!(!store.terms.contains_key("idle-0"));
+        assert_eq!(store.terms.len(), MAX_TERMINALS);
+    }
+
+    #[test]
+    fn push_pipe_stage_rejects_replace_stage_zero() {
+        let mut store = BlocksStore::new();
+        let (bid, _) = store.on_start("t-rep0", "echo hi".into(), "/tmp".into(), None, 1);
+        store.on_done("t-rep0", 0, 2);
+        let st = PipeStage {
+            cmd: "cat".into(),
+            output: b"hi\n".to_vec(),
+            exit_code: 0,
+            duration_ms: 1,
+            truncated: false,
+            total_bytes: 3,
+            total_lines: 1,
+            spool_path: None,
+            edited: false,
+            diff_added: 0,
+            diff_removed: 0,
+            cached_render: None,
+        };
+        assert_eq!(
+            store.push_pipe_stage("t-rep0", bid, st, None, Some(0), 5),
+            Err("replace_stage must be >= 1")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn search_files_survives_non_utf8_filename() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+        let dir = std::env::temp_dir().join(format!("comet-nonutf8-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bad = dir.join(OsStr::from_bytes(b"aaa_\xff_bad.txt"));
+        let good = dir.join("zzz_good_target.txt");
+        std::fs::write(&bad, b"x").unwrap();
+        std::fs::write(&good, b"y").unwrap();
+        let res = search_files(dir.to_str().unwrap(), "zzz_good_target", 20);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            res.iter().any(|p| p.contains("zzz_good_target.txt")),
+            "search_files must not abort on non-UTF-8 filename: got {res:?}"
+        );
     }
 }
