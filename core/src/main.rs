@@ -273,7 +273,13 @@ fn blocks_cmd(args: &[String], json_errors: bool) -> Result<()> {
             "--terminal" => terminal = Some(v),
             "--space" => space = Some(v),
             "--after" => after = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, "--after wants a number"))?),
-            "--wait" => wait = v.parse::<f64>().map_err(|_| Error::new(Code::BadArgs, "--wait wants seconds"))?.clamp(0.0, proto::MAX_WAIT),
+            "--wait" => {
+                let parsed = v.parse::<f64>().map_err(|_| Error::new(Code::BadArgs, "--wait wants seconds"))?;
+                if !parsed.is_finite() || parsed < 0.0 {
+                    return Err(Error::new(Code::BadArgs, "--wait must be a finite non-negative number"));
+                }
+                wait = parsed.clamp(0.0, proto::MAX_WAIT);
+            }
             "--width" => width = v.parse::<u32>().unwrap_or(1200),
             "--height" => height = v.parse::<u32>().unwrap_or(600),
             "--scroll-y" => scroll_y = v.parse::<i32>().unwrap_or(0),
@@ -587,7 +593,11 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let (spool_opt, truncated, total_bytes, total_lines, buf_snapshot) = {
         let mut g = cap.lock().unwrap();
         g.close_file();
-        (g.spool_path.clone(), g.truncated, g.total_bytes, g.total_lines, g.output.clone())
+        let mut lines = g.total_lines;
+        if g.total_bytes > 0 && g.output.last() != Some(&b'\n') {
+            lines = lines.saturating_add(1);
+        }
+        (g.spool_path.clone(), g.truncated, g.total_bytes, lines, g.output.clone())
     };
     let mut spool_guard = TempFileGuard(spool_opt.clone());
 
@@ -639,6 +649,50 @@ fn block_pipe_cmd(args: &[String], json_errors: bool) -> Result<()> {
         spool_guard.disarm();
     }
     print_answer(&ans, json_errors)
+}
+
+/// Read one line up to `max_bytes`, draining any overlong remainder up to `\n`
+/// in bounded memory so a 64 MiB single-line spool can never OOM `read_until`.
+fn read_line_bounded(reader: &mut dyn std::io::BufRead, buf: &mut Vec<u8>, max_bytes: usize) -> std::io::Result<usize> {
+    buf.clear();
+    let mut total_read = 0usize;
+    loop {
+        let chunk = reader.fill_buf()?;
+        if chunk.is_empty() {
+            return Ok(total_read);
+        }
+        if let Some(pos) = chunk.iter().position(|&b| b == b'\n') {
+            let take_all = pos + 1;
+            let room = max_bytes.saturating_sub(buf.len());
+            if room > 0 {
+                let copy = take_all.min(room);
+                buf.extend_from_slice(&chunk[..copy]);
+            }
+            reader.consume(take_all);
+            total_read = total_read.saturating_add(take_all);
+            return Ok(total_read);
+        }
+        let len = chunk.len();
+        let room = max_bytes.saturating_sub(buf.len());
+        if room > 0 {
+            let copy = len.min(room);
+            buf.extend_from_slice(&chunk[..copy]);
+        }
+        reader.consume(len);
+        total_read = total_read.saturating_add(len);
+    }
+}
+
+fn validate_staged_prompt_path(p: &std::path::Path) -> Result<PathBuf> {
+    let dir = comet_core::blocks::shell_runtime_dir();
+    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if p.parent() != Some(dir.as_path()) || !name.starts_with("edit-") || !name.ends_with(".sh") {
+        return Err(Error::new(Code::BadArgs, "path must be a staged edit-*.sh inside comet shell runtime dir"));
+    }
+    if std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(Error::new(Code::BadArgs, "staged prompt path must not be a symlink"));
+    }
+    Ok(dir.join(name))
 }
 
 type BoundedCmdOut = (i32, Vec<u8>, Vec<u8>, bool, usize);
@@ -841,8 +895,7 @@ fn block_copy_cmd(args: &[String], json_errors: bool) -> Result<()> {
         let mut truncated = false;
 
         'read: loop {
-            line_buf.clear();
-            let n = reader.read_until(b'\n', &mut line_buf).unwrap_or(0);
+            let n = read_line_bounded(reader, &mut line_buf, MAX_CLIP_BYTES + 1).unwrap_or(0);
             if n == 0 {
                 break;
             }
@@ -996,7 +1049,8 @@ fn block_copy_cmd(args: &[String], json_errors: bool) -> Result<()> {
 /// Write a bounded 0600 tmpfs snapshot (max 1 MiB / 1,000 lines) of the active
 /// stage of a block (including `$EDITOR`-edited stages) for Matrix live preview.
 fn block_snapshot_cmd(args: &[String], json_errors: bool) -> Result<()> {
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::{BufReader, Write};
+    #[cfg(unix)]
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     const MAX_SNAP_BYTES: usize = 1024 * 1024;
     const MAX_SNAP_LINES: usize = 1000;
@@ -1056,6 +1110,7 @@ fn block_snapshot_cmd(args: &[String], json_errors: bool) -> Result<()> {
 
     let snap_dir = rt_dir.join("matrix-snapshots");
     std::fs::create_dir_all(&snap_dir).map_err(|e| Error::new(Code::Io, format!("create snapshot dir: {e}")))?;
+    #[cfg(unix)]
     let _ = std::fs::set_permissions(&snap_dir, std::fs::Permissions::from_mode(0o700));
     if let Ok(rd) = std::fs::read_dir(&snap_dir) {
         let mut files: Vec<(std::time::SystemTime, PathBuf)> = rd
@@ -1093,8 +1148,7 @@ fn block_snapshot_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let mut lines: usize = 0;
     let mut truncated = false;
     loop {
-        line_buf.clear();
-        let n = br.read_until(b'\n', &mut line_buf).unwrap_or(0);
+        let n = read_line_bounded(&mut br, &mut line_buf, MAX_SNAP_BYTES + 1).unwrap_or(0);
         if n == 0 {
             break;
         }
@@ -1125,11 +1179,11 @@ fn block_snapshot_cmd(args: &[String], json_errors: bool) -> Result<()> {
 
     let tmp_path = out_path.with_extension(format!("tmp.{}", std::process::id()));
     {
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
+        let mut oo = std::fs::OpenOptions::new();
+        oo.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        oo.mode(0o600);
+        let mut f = oo
             .open(&tmp_path)
             .map_err(|e| Error::new(Code::Io, format!("create snapshot file: {e}")))?;
         f.write_all(&buf).map_err(|e| Error::new(Code::Io, format!("write snapshot: {e}")))?;
@@ -1222,7 +1276,39 @@ fn block_filter_cmd(args: &[String], json_errors: bool) -> Result<()> {
             out.truncate(pos + 1);
         }
     }
-    let (lines, trunc, parsed_total) = comet_core::ansi::parse_ansi_counted(&out, limit);
+    // `rg --color=never` produces plain UTF-8 lines: keep the HEAD [0..limit)
+    // (preserving blank-line `^$` matches and avoiding tail-only middle slices!).
+    let raw_slice = out.strip_suffix(b"\n").unwrap_or(&out);
+    let mut lines: Vec<comet_core::ansi::StyledLine> = Vec::new();
+    let mut parsed_total: usize = 0;
+    if !out.is_empty() {
+        for raw_line in raw_slice.split(|&b| b == b'\n') {
+            parsed_total = parsed_total.saturating_add(1);
+            if lines.len() < limit {
+                let clean = raw_line.strip_suffix(b"\r").unwrap_or(raw_line);
+                let text = String::from_utf8_lossy(clean).replace('\t', "    ");
+                let disp: String = if text.chars().count() > comet_core::ansi::MAX_LINE_CHARS {
+                    text.chars().take(comet_core::ansi::MAX_LINE_CHARS).collect()
+                } else {
+                    text
+                };
+                let spans = if disp.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![comet_core::ansi::Span {
+                        text: disp,
+                        fg: None,
+                        bg: None,
+                        bold: false,
+                        dim: false,
+                        italic: false,
+                    }]
+                };
+                lines.push(comet_core::ansi::StyledLine { spans });
+            }
+        }
+    }
+    let trunc = parsed_total > limit;
     let matched = if capped { matched_nl.max(parsed_total) } else { parsed_total };
     let ans = json!({
         "comet": 1,
@@ -1338,6 +1424,9 @@ fn push_edited_block(
     if files_equal(&orig_path, &edited_path) {
         return Ok(json!({"comet": 1, "kind": "block_edit", "changed": false}));
     }
+    // User modified the file: disarm auto-delete IMMEDIATELY so any local I/O error
+    // before `proto::ask` never destroys the user's edited output on disk!
+    edit_guard.disarm();
 
     let spool_dir = comet_core::blocks::shell_spool_dir();
     let _ = std::fs::create_dir_all(&spool_dir);
@@ -1468,19 +1557,18 @@ fn push_edited_block(
     if let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&ans) {
         if v.get("kind").and_then(|k| k.as_str()) == Some("pipe_stage") {
             spool_guard.disarm();
+            let _ = std::fs::remove_file(&edited_path);
             if let Some(obj) = v.as_object_mut() {
                 obj.insert("changed".to_string(), json!(true));
             }
             return Ok(v);
         }
         // Preserve the user's edited file on disk when push fails (no silent data loss)
-        edit_guard.disarm();
         if let Some(obj) = v.as_object_mut() {
             obj.insert("saved_path".to_string(), json!(edited_path.to_string_lossy()));
         }
         return Ok(v);
     }
-    edit_guard.disarm();
     Ok(json!({"comet": 1, "kind": "error", "message": "invalid edit push reply"}))
 }
 
@@ -1645,18 +1733,8 @@ fn prompt_stage_cmd(args: &[String], json_errors: bool) -> Result<()> {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
     }
-    let safe_staged_path = |p: &std::path::Path| -> Result<PathBuf> {
-        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if p.parent() != Some(dir.as_path()) || !name.starts_with("edit-") || !name.ends_with(".sh") {
-            return Err(Error::new(Code::BadArgs, "path must be a staged edit-*.sh inside comet shell runtime dir"));
-        }
-        if std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) {
-            return Err(Error::new(Code::BadArgs, "staged prompt path must not be a symlink"));
-        }
-        Ok(dir.join(name))
-    };
     if let Some(rm) = remove_opt {
-        let target = safe_staged_path(&rm)?;
+        let target = validate_staged_prompt_path(&rm)?;
         let _ = std::fs::remove_file(&target);
         return print_answer(&json!({"comet": 1, "kind": "ack"}).to_string(), json_errors);
     }
@@ -1664,7 +1742,7 @@ fn prompt_stage_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let chunk_b64 = chunk_b64.ok_or_else(|| Error::new(Code::BadArgs, "--chunk-b64 is required").help(usage))?;
     let bytes = comet_core::shell::b64_decode_bytes(&chunk_b64);
     let (target, append) = match path_opt {
-        Some(p) => (safe_staged_path(&p)?, true),
+        Some(p) => (validate_staged_prompt_path(&p)?, true),
         None => {
             let safe_tid: String = terminal
                 .chars()
@@ -1721,7 +1799,7 @@ fn prompt_edit_cmd(args: &[String]) -> Result<()> {
     let terminal = terminal.ok_or_else(|| Error::new(Code::BadArgs, "--terminal is required").help(usage))?;
 
     let edit_path = if let Some(p) = file_opt {
-        p
+        validate_staged_prompt_path(&p)?
     } else {
         let dir = comet_core::blocks::shell_runtime_dir();
         let _ = std::fs::create_dir_all(&dir);

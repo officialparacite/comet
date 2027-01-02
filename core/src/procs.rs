@@ -31,6 +31,8 @@ pub struct Process {
     pub pid: i32,
     /// Start time, nanoseconds since 1970.
     pub start: i64,
+    /// Start time on the boot clock (nanoseconds, Linux `/proc/pid/stat` field 22).
+    pub boot_start: Option<i64>,
     /// `pid@start-in-milliseconds`, as pictures name it.
     pub key: String,
     pub parent: Option<Pidx>,
@@ -240,6 +242,7 @@ impl Procs {
         let process = Process {
             pid: p.pid,
             start: p.start,
+            boot_start: p.boot_start,
             // (Linux: from its start on the boot clock, the same in every
             // serve of one boot: part ENG-2C9.)
             key: format!("{}@{}", p.pid, crate::time::ms(p.boot_start.unwrap_or(p.start))),

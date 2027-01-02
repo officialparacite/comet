@@ -3,18 +3,18 @@
 //!
 //! All disk I/O runs on bounded off-loop worker threads guarded by `IoWorkerGuard`
 //! so `serve`'s main event loop stays lock-free and responsive.
-use crate::blocks::{BlocksStore, PipeSource, PipeStage};
+use crate::blocks::{BlocksStore, PipeSource, PipeStage, MAX_OUTPUT_BYTES, MAX_SPOOL_BYTES};
 use serde_json::json;
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::collections::{HashMap, HashSet};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
 const MAX_IO_WORKERS: usize = 4;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct SpoolCacheKey {
     pub path: PathBuf,
     pub len: u64,
@@ -170,18 +170,13 @@ pub(crate) fn prune_spool_cache(spool_index: &SpoolIndexCache) {
     }
 }
 
-pub(crate) fn clear_spool_cache(spool_index: &SpoolIndexCache) {
-    if let Ok(mut g) = spool_index.lock() {
-        g.clear();
-    }
-}
-
 pub(crate) fn handle_block_output(
     blocks: &BlocksStore,
     io_workers: &Arc<AtomicUsize>,
     temp_seq: &mut u64,
     terminal: &str,
     id: u64,
+    now_ms: i64,
     reply: Sender<String>,
 ) {
     let Some((header, source, running)) = blocks.export_block_source(terminal, id) else {
@@ -190,9 +185,10 @@ pub(crate) fn handle_block_output(
     };
     *temp_seq = temp_seq.wrapping_add(1);
     let seq = *temp_seq;
+    let pid = std::process::id();
     let dir = crate::blocks::shell_runtime_dir();
     spawn_io_worker(io_workers, "comet-blk-out", reply, move |reply| {
-        let fname = format!("block-{id}-{seq}.txt");
+        let fname = format!("block-{id}-{pid}-{now_ms}-{seq}.txt");
         match stage_pipe_source_to_file(&dir, &fname, &header, source, None) {
             Ok((path, _)) => {
                 if reply
@@ -280,6 +276,44 @@ pub(crate) struct PipePushParams {
     pub replace_stage: Option<usize>,
 }
 
+/// Validate that a staged file path supplied to `BlockPipePush` is a regular,
+/// non-symlink file owned by the current UID strictly inside `shell_spool_dir()`,
+/// matching the allowed filename prefix/suffix and byte cap.
+pub(crate) fn validate_staged_spool_file(
+    raw: &str,
+    prefixes: &[&str],
+    suffix: &str,
+    max_bytes: u64,
+) -> Result<PathBuf, &'static str> {
+    let p = Path::new(raw);
+    if p.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err("staged path cannot contain '..'");
+    }
+    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if !prefixes.iter().any(|pre| name.starts_with(pre)) || !name.ends_with(suffix) {
+        return Err("staged path has invalid filename");
+    }
+    let spool_dir = crate::blocks::shell_spool_dir();
+    if p.parent() != Some(spool_dir.as_path()) {
+        return Err("staged path must reside inside comet spool dir");
+    }
+    let meta = std::fs::symlink_metadata(p).map_err(|_| "staged path does not exist")?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err("staged path must be a regular non-symlink file");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.uid() != crate::paths::current_uid() {
+            return Err("staged path must be owned by current user");
+        }
+    }
+    if meta.len() > max_bytes {
+        return Err("staged file exceeds maximum allowed size");
+    }
+    Ok(spool_dir.join(name))
+}
+
 /// Returns `true` when blocks state mutated and waiting clients should be woken.
 pub(crate) fn handle_block_pipe_push(
     blocks: &mut BlocksStore,
@@ -288,14 +322,42 @@ pub(crate) fn handle_block_pipe_push(
     now_ms: i64,
     reply: Sender<String>,
 ) -> bool {
-    let output = match std::fs::read(&p.output_path) {
+    let safe_out = match validate_staged_spool_file(
+        &p.output_path,
+        &["pipe-out-", "edit-out-"],
+        ".tmp",
+        (MAX_OUTPUT_BYTES + 4096) as u64,
+    ) {
+        Ok(path) => path,
+        Err(msg) => {
+            let _ = reply.send(json!({"comet": 1, "kind": "error", "message": msg}).to_string());
+            return false;
+        }
+    };
+    let safe_spool = match &p.spool_path {
+        Some(sp) => match validate_staged_spool_file(
+            sp,
+            &["pipe-sp-", "edit-sp-"],
+            ".log",
+            (MAX_SPOOL_BYTES + 4096) as u64,
+        ) {
+            Ok(path) => Some(path),
+            Err(msg) => {
+                let _ = reply.send(json!({"comet": 1, "kind": "error", "message": msg}).to_string());
+                return false;
+            }
+        },
+        None => None,
+    };
+
+    let output = match std::fs::read(&safe_out) {
         Ok(bytes) => {
-            let _ = std::fs::remove_file(&p.output_path);
+            let _ = std::fs::remove_file(&safe_out);
             bytes
         }
         Err(e) => {
-            let _ = std::fs::remove_file(&p.output_path);
-            if let Some(sp) = &p.spool_path {
+            let _ = std::fs::remove_file(&safe_out);
+            if let Some(sp) = &safe_spool {
                 let _ = std::fs::remove_file(sp);
             }
             let _ = reply.send(
@@ -312,7 +374,7 @@ pub(crate) fn handle_block_pipe_push(
         truncated: p.truncated,
         total_bytes: p.total_bytes,
         total_lines: p.total_lines,
-        spool_path: p.spool_path.map(PathBuf::from),
+        spool_path: safe_spool,
         edited: p.edited,
         diff_added: p.diff_added,
         diff_removed: p.diff_removed,
@@ -401,6 +463,78 @@ pub(crate) fn handle_block_diff_input(
     });
 }
 
+type InFlightIndexWaiter = Arc<(Mutex<Option<Result<crate::ansi::SpoolLineIndex, String>>>, Condvar)>;
+
+fn get_or_build_spool_index(
+    spool_cache: &SpoolIndexCache,
+    key: SpoolCacheKey,
+    f: &std::fs::File,
+) -> std::io::Result<crate::ansi::SpoolLineIndex> {
+    use std::io::{BufReader, Read};
+    static INFLIGHT: OnceLock<Mutex<HashMap<SpoolCacheKey, InFlightIndexWaiter>>> = OnceLock::new();
+    let inflight_map = INFLIGHT.get_or_init(|| Mutex::new(HashMap::new()));
+
+    // Fast path: already cached
+    if let Some(idx) = spool_cache.lock().ok().and_then(|mut g| {
+        let pos = g.iter().position(|(ck, _)| ck == &key)?;
+        let entry = g.remove(pos);
+        let idx = entry.1.clone();
+        g.push(entry);
+        Some(idx)
+    }) {
+        return Ok(idx);
+    }
+
+    // Coalesce concurrent index builds for the exact same spool file & metadata stamp
+    let (waiter, is_builder) = {
+        let mut g = inflight_map.lock().unwrap();
+        if let Some(existing) = g.get(&key) {
+            (Arc::clone(existing), false)
+        } else {
+            let w = Arc::new((Mutex::new(None), Condvar::new()));
+            g.insert(key.clone(), Arc::clone(&w));
+            (w, true)
+        }
+    };
+
+    if !is_builder {
+        let (lock, cv) = &*waiter;
+        let mut res = lock.lock().unwrap();
+        while res.is_none() {
+            res = cv.wait(res).unwrap();
+        }
+        return match res.as_ref().unwrap() {
+            Ok(idx) => Ok(idx.clone()),
+            Err(msg) => Err(std::io::Error::other(msg.clone())),
+        };
+    }
+
+    let built = crate::ansi::build_line_index(BufReader::with_capacity(64 * 1024, f.take(key.len)));
+    let publish = match &built {
+        Ok(idx) => {
+            if let Ok(mut g) = spool_cache.lock() {
+                g.retain(|(ck, _)| ck.path != key.path);
+                if g.len() >= 4 {
+                    g.remove(0);
+                }
+                g.push((key.clone(), idx.clone()));
+            }
+            Ok(idx.clone())
+        }
+        Err(e) => Err(e.to_string()),
+    };
+    {
+        let mut g = inflight_map.lock().unwrap();
+        g.remove(&key);
+    }
+    {
+        let (lock, cv) = &*waiter;
+        *lock.lock().unwrap() = Some(publish);
+        cv.notify_all();
+    }
+    built
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn handle_block_full_lines(
     blocks: &BlocksStore,
@@ -420,67 +554,47 @@ pub(crate) fn handle_block_full_lines(
     let spool_cache = Arc::clone(spool_index);
     spawn_io_worker(io_workers, "comet-blk-lines", reply, move |reply| {
         use std::io::{BufReader, Read, Seek, SeekFrom};
-        let (lines, actual_offset, total, truncated) = match source {
-            PipeSource::SpoolFile(p) => {
-                let read_spool = || -> std::io::Result<(Vec<crate::ansi::StyledLine>, usize, usize, bool)> {
-                    let mut f = std::fs::File::open(&p)?;
-                    let meta = f.metadata()?;
-                    let key = SpoolCacheKey::from_meta(&p, &meta);
-                    let flen = key.len;
-                    let cached_idx = spool_cache.lock().ok().and_then(|mut g| {
-                        let pos = g.iter().position(|(ck, _)| ck == &key)?;
-                        let entry = g.remove(pos);
-                        let idx = entry.1.clone();
-                        g.push(entry);
-                        Some(idx)
-                    });
-                    let idx = match cached_idx {
-                        Some(i) => i,
-                        None => {
-                            let built = crate::ansi::build_line_index(BufReader::with_capacity(64 * 1024, (&f).take(flen)))?;
-                            // Only cache successful index builds (never cache empty index on transient I/O errors)
-                            if let Ok(mut g) = spool_cache.lock() {
-                                g.retain(|(ck, _)| ck.path != p);
-                                if g.len() >= 4 {
-                                    g.remove(0);
-                                }
-                                g.push((key, built.clone()));
-                            }
-                            built
-                        }
-                    };
-                    let total = idx.total_lines;
-                    let act_off = match offset {
-                        Some(o) => o.min(total),
-                        None => total.saturating_sub(cap),
-                    };
-                    let cp = idx
-                        .checkpoints
-                        .iter()
-                        .rev()
-                        .find(|c| c.line <= act_off)
-                        .cloned()
-                        .unwrap_or(crate::ansi::StyleCheckpoint {
-                            line: 0,
-                            byte_offset: 0,
-                            style: crate::ansi::Style::default(),
-                        });
-                    f.seek(SeekFrom::Start(cp.byte_offset))?;
-                    let rem = flen.saturating_sub(cp.byte_offset);
-                    let (lines, _) = crate::ansi::parse_ansi_slice_from_checkpoint(
-                        BufReader::with_capacity(64 * 1024, f.take(rem)),
-                        cp.line,
-                        cp.style,
-                        act_off,
-                        cap,
-                        Some(total),
-                    )?;
-                    let trunc = total > lines.len();
-                    Ok((lines, act_off, total, trunc))
+        let res: Result<(Vec<crate::ansi::StyledLine>, usize, usize, bool), String> = match source {
+            PipeSource::SpoolFile(p) => (|| -> std::io::Result<(Vec<crate::ansi::StyledLine>, usize, usize, bool)> {
+                let mut f = std::fs::File::open(&p)?;
+                let meta = f.metadata()?;
+                let key = SpoolCacheKey::from_meta(&p, &meta);
+                let flen = key.len;
+                let idx = get_or_build_spool_index(&spool_cache, key, &f)?;
+                let total = idx.total_lines;
+                let act_off = match offset {
+                    Some(o) => o.min(total),
+                    None => total.saturating_sub(cap),
                 };
-                read_spool().unwrap_or_else(|_| (Vec::new(), 0, 0, false))
-            }
-            PipeSource::InMem(v) => match offset {
+                if act_off >= total {
+                    return Ok((Vec::new(), act_off, total, total > 0));
+                }
+                let cp = idx
+                    .checkpoints
+                    .iter()
+                    .rev()
+                    .find(|c| c.line <= act_off)
+                    .cloned()
+                    .unwrap_or(crate::ansi::StyleCheckpoint {
+                        line: 0,
+                        byte_offset: 0,
+                        style: crate::ansi::Style::default(),
+                    });
+                f.seek(SeekFrom::Start(cp.byte_offset))?;
+                let rem = flen.saturating_sub(cp.byte_offset);
+                let (lines, _) = crate::ansi::parse_ansi_slice_from_checkpoint(
+                    BufReader::with_capacity(64 * 1024, f.take(rem)),
+                    cp.line,
+                    cp.style,
+                    act_off,
+                    cap,
+                    Some(total),
+                )?;
+                let trunc = total > lines.len();
+                Ok((lines, act_off, total, trunc))
+            })()
+            .map_err(|e| format!("failed to read spool: {e}")),
+            PipeSource::InMem(v) => Ok(match offset {
                 Some(off) => {
                     let (lines, total) = crate::ansi::parse_ansi_window(&v, off, cap);
                     let act_off = off.min(total);
@@ -492,19 +606,26 @@ pub(crate) fn handle_block_full_lines(
                     let act_off = total.saturating_sub(lines.len());
                     (lines, act_off, total, trunc)
                 }
-            },
+            }),
         };
-        let _ = reply.send(
-            json!({
-                "comet": 1,
-                "kind": "block_lines",
-                "offset": actual_offset,
-                "lines": lines,
-                "total": total,
-                "truncated": truncated
-            })
-            .to_string(),
-        );
+        match res {
+            Ok((lines, actual_offset, total, truncated)) => {
+                let _ = reply.send(
+                    json!({
+                        "comet": 1,
+                        "kind": "block_lines",
+                        "offset": actual_offset,
+                        "lines": lines,
+                        "total": total,
+                        "truncated": truncated
+                    })
+                    .to_string(),
+                );
+            }
+            Err(msg) => {
+                let _ = reply.send(json!({"comet": 1, "kind": "error", "message": msg}).to_string());
+            }
+        }
     });
 }
 
@@ -520,17 +641,19 @@ pub(crate) fn handle_history(
     if let Some(io_guard) = IoWorkerGuard::try_acquire(io_workers) {
         let reply_err = reply.clone();
         let query_bg = query.clone();
+        let live_fallback = live.clone();
         let spawned = std::thread::Builder::new().name("comet-hist".into()).spawn(move || {
             let _guard = io_guard;
             let items = crate::blocks::search_history_with_live(live, &query_bg, limit);
             let _ = reply.send(json!({"comet": 1, "kind": "history", "items": items}).to_string());
         });
         if spawned.is_err() {
-            let items = crate::blocks::search_history_with_live(blocks.live_history_cmds(terminal), &query, limit);
+            // Never perform synchronous disk I/O on serve's event loop; answer with in-memory history.
+            let items = crate::blocks::search_history_live_only(live_fallback, &query, limit);
             let _ = reply_err.send(json!({"comet": 1, "kind": "history", "items": items}).to_string());
         }
     } else {
-        let items = crate::blocks::search_history_with_live(live, &query, limit);
+        let items = crate::blocks::search_history_live_only(live, &query, limit);
         let _ = reply.send(json!({"comet": 1, "kind": "history", "items": items}).to_string());
     }
 }
@@ -580,9 +703,10 @@ pub(crate) fn sweep_stale_shell_tmp(live_spools: &HashSet<PathBuf>, min_age: Dur
             let Some(age) = age_of(&e) else { continue };
             let stale_done = name.ends_with(".done") && age >= done_age;
             let stale_drag = name.starts_with("drag-block-") && name.ends_with(".sh") && age >= drag_age;
+            let stale_init_tmp = name.starts_with("init.bash.") && name.ends_with(".tmp") && age >= min_age;
             let stale_edit = (name.starts_with("block-") && (name.ends_with(".txt") || name.ends_with(".txt.orig")))
                 || (name.starts_with("edit-") && name.ends_with(".sh"));
-            if stale_done || stale_drag || (stale_edit && age >= edit_age) {
+            if stale_done || stale_drag || stale_init_tmp || (stale_edit && age >= edit_age) {
                 let _ = std::fs::remove_file(e.path());
             }
         }

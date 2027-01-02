@@ -1,6 +1,6 @@
 // Command block navigation, zero-alloc line view, sliding windows, diff, pipe stages, and selection.
-import { run, exec, home, focused } from "herdr";
-import { BLOCK_GAP, WINDOW_SIZE, WINDOW_PREFETCH, MAX_LINE_WINDOWS, col, coreBin, uiZoom, fontMetrics, formatBytes } from "./theme.js";
+import { run, exec, home } from "herdr";
+import { BLOCK_GAP, WINDOW_SIZE, WINDOW_PREFETCH, MAX_LINE_WINDOWS, coreBin, uiZoom, fontMetrics, formatBytes } from "./theme.js";
 import { vimKeyChar, linePlainText, compileBlockFilter, filterBlockLines, isBlockTruncated, blockHasEditedStage, blockFullCmd, filterPatternToPipeCmd } from "./helpers.js";
 
 export const blockModeMethods = {
@@ -110,6 +110,8 @@ export const blockModeMethods = {
       this.blockFlash = null;
       this.focusedBlockId = null;
       this.sbDrag = null;
+      this.outSel = null;
+      this.blockDrag = null;
     };
     resetLocal();
     if (opts?.skipRpc) {
@@ -476,12 +478,13 @@ export const blockModeMethods = {
     this.blockVisual = null;
     this.blockG = 0;
     const bd = this.bstate.getDiff(bid);
+    const keepCur = this.bstate.getCursor(bid) !== null;
     if (bd?.active && bd.truncated && (bd.limit || 1000) < 10000) {
-      this.fetchBlockDiff(bid, cx);
+      this.fetchBlockDiff(bid, cx, { preserveCursor: keepCur });
     }
     const pat = this.bstate.getFilter(bid);
     if (pat && !bd?.active && isBlockTruncated(b)) {
-      this.scheduleRemoteFilter(bid, pat, cx, true);
+      this.scheduleRemoteFilter(bid, pat, cx, true, keepCur);
     }
     this.clampBlockCursor(bid, this.bstate.getCursor(bid) === null);
     this.pendingEnsureLine = bid;
@@ -704,6 +707,7 @@ export const blockModeMethods = {
     this.localSuggestions = [];
     this.localSuggestIdx = null;
     this.filterEdit = null;
+    if (this.pipeEdit) this.pipeGen++;
     this.pipeEdit = null;
     this.blockVisual = null;
     this.blockG = 0;
@@ -733,6 +737,7 @@ export const blockModeMethods = {
     this.pendingFocusBlock = null;
     this.blockVisual = null;
     this.filterEdit = null;
+    if (this.pipeEdit) this.pipeGen++;
     this.pipeEdit = null;
     this.blockG = 0;
     this.viMode = "insert";
@@ -751,6 +756,7 @@ export const blockModeMethods = {
     this.filterEdit = null;
     this.blockVisual = null;
     this.blockG = 0;
+    this.pipeGen++;
     this.pipeEdit = { blockId: bid, query: "", at: 0, running: false, error: null };
     this.ensureBlockVisible(bid);
     this.focusSelf(cx);
@@ -830,7 +836,6 @@ export const blockModeMethods = {
           return;
         }
         nextExpected = fStep.ans.stage;
-        this.bstate.clearFilter(bid);
       }
 
       const { res, ans } = await execPipe(cmd, nextExpected);
@@ -842,6 +847,7 @@ export const blockModeMethods = {
       }
       if (pushed) {
         this.pipeEdit = null;
+        this.pruneMatrixStages(tid, bid, Math.min(...pushedStages));
         this.bstate.onStageChanged(bid);
         this.blockVisual = null;
         this.nudge();
@@ -941,12 +947,13 @@ export const blockModeMethods = {
       }
       this.expandedBlockId = nextBlock.id;
       const nbd = this.bstate.getDiff(nextBlock.id);
+      const keepNextCur = this.bstate.getCursor(nextBlock.id) !== null;
       if (nbd?.active && nbd.truncated && (nbd.limit || 1000) < 10000) {
-        this.fetchBlockDiff(nextBlock.id, cx);
+        this.fetchBlockDiff(nextBlock.id, cx, { preserveCursor: keepNextCur });
       }
       const npat = this.bstate.getFilter(nextBlock.id);
       if (npat && !nbd?.active && isBlockTruncated(nextBlock)) {
-        this.scheduleRemoteFilter(nextBlock.id, npat, cx, true);
+        this.scheduleRemoteFilter(nextBlock.id, npat, cx, true, keepNextCur);
       }
       this.pendingEnsureLine = nextBlock.id;
       cx?.notify?.();
@@ -1336,6 +1343,7 @@ export const blockModeMethods = {
       count,
     };
     if (!this.handle?.is_focused?.()) this.focusSelf(cx);
+    else cx?.notify?.();
   },
 
   onOutSelMove(e, cx) {

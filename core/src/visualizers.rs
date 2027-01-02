@@ -12,31 +12,22 @@ pub enum VisualBody {
 }
 
 /// First effective program word of a shell command (skipping `KEY=val`, `sudo`, `command`).
-pub fn command_head(cmd: &str) -> (&str, Vec<&str>) {
-    let mut parts = cmd.split_whitespace();
-    let mut head = "";
-    let mut args = Vec::new();
-    let mut found = false;
-    for tok in parts.by_ref() {
-        if !found {
-            if tok == "sudo" || tok == "command" || tok == "env" || tok == "time" {
-                continue;
-            }
-            if tok.contains('=') && !tok.starts_with('-') && !tok.starts_with('/') {
-                continue;
-            }
-            head = tok.rsplit('/').next().unwrap_or(tok);
-            found = true;
-        } else {
-            args.push(tok);
+pub fn command_head(cmd: &str) -> &str {
+    for tok in cmd.split_whitespace() {
+        if tok == "sudo" || tok == "command" || tok == "env" || tok == "time" {
+            continue;
         }
+        if tok.contains('=') && !tok.starts_with('-') && !tok.starts_with('/') {
+            continue;
+        }
+        return tok.rsplit('/').next().unwrap_or(tok);
     }
-    (head, args)
+    ""
 }
 
 /// Deterministic Comet accent token for a command.
 pub fn command_accent(cmd: &str) -> &'static str {
-    let (head, _) = command_head(cmd);
+    let head = command_head(cmd);
     match head {
         "ls" | "lsa" | "lt" | "lta" | "eza" | "exa" | "ll" | "la" | "tree" | "fd" | "find" | "cd" | "zd" | "z" | "zi" => "cyan",
         "rg" | "grep" | "egrep" | "fgrep" | "ag" | "ff" | "fzf" => "sky",
@@ -48,13 +39,8 @@ pub fn command_accent(cmd: &str) -> &'static str {
     }
 }
 
-/// Build the colored ANSI body for a command block.
-pub fn build_body(cmd: &str, cwd: &str, raw_output: &[u8], tab: &str, max_ansi_lines: usize) -> VisualBody {
-    build_body_counted(cmd, cwd, raw_output, tab, max_ansi_lines).0
-}
-
 /// Build the colored ANSI body and also return the full line count before trimming.
-pub fn build_body_counted(_cmd: &str, _cwd: &str, raw_output: &[u8], _tab: &str, max_ansi_lines: usize) -> (VisualBody, usize) {
+pub fn build_body_counted(raw_output: &[u8], max_ansi_lines: usize) -> (VisualBody, usize) {
     let (lines, truncated, total_lines) = parse_ansi_counted(raw_output, max_ansi_lines);
     (VisualBody::Ansi { lines, truncated }, total_lines)
 }
@@ -76,8 +62,8 @@ mod tests {
     #[test]
     fn renders_all_commands_as_colored_ansi() {
         let raw = b"\x1b[1;34mcomet/\x1b[0m\n\x1b[32minstall.sh\x1b[0m\n";
-        for cmd in ["ls -la", "lsa", "lt", "git status", "g status", "rg foo src/", "find . -type d"] {
-            match build_body(cmd, "/home/u/proj", raw, "visual", 100) {
+        for _cmd in ["ls -la", "lsa", "lt", "git status", "g status", "rg foo src/", "find . -type d"] {
+            match build_body_counted(raw, 100).0 {
                 VisualBody::Ansi { lines, truncated } => {
                     assert!(!truncated);
                     assert_eq!(lines.len(), 2);

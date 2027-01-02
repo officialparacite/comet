@@ -36,7 +36,18 @@ enum ScanState {
     Esc,
     Osc,
     OscEsc,
+    OscPass,
+    OscPassEsc,
     Csi,
+}
+
+fn is_alt_screen_csi(seq: &[u8], final_byte: u8) -> bool {
+    seq.len() >= 3
+        && seq[0] == b'?'
+        && *seq.last().unwrap() == final_byte
+        && seq[1..seq.len() - 1]
+            .split(|&c| c == b';')
+            .any(|p| matches!(p, b"1049" | b"1047" | b"47"))
 }
 
 impl StreamScanner {
@@ -80,41 +91,79 @@ impl StreamScanner {
                 },
                 ScanState::Osc => {
                     if b == 0x07 {
-                        self.finish_osc(&mut out, &mut events, &flush);
+                        self.finish_osc(&mut out, &mut events, &flush, false);
                         self.state = ScanState::Ground;
                     } else if b == 0x1b {
                         self.state = ScanState::OscEsc;
-                    } else if self.buf.len() < 8192 {
+                    } else {
                         self.buf.push(b);
+                        // Only buffer OSC 133; markers — stream all other OSCs (OSC 52 clipboard,
+                        // hyperlinks, window titles) straight through with zero length truncation.
+                        if (self.buf.len() >= 4 && !self.buf.starts_with(b"133;")) || self.buf.len() > 16_384 {
+                            out.push(0x1b);
+                            out.push(b']');
+                            out.extend_from_slice(&self.buf);
+                            self.buf.clear();
+                            self.state = ScanState::OscPass;
+                        }
                     }
                 }
                 ScanState::OscEsc => {
                     if b == b'\\' {
-                        self.finish_osc(&mut out, &mut events, &flush);
+                        self.finish_osc(&mut out, &mut events, &flush, true);
                         self.state = ScanState::Ground;
                     } else if b == 0x1b {
-                        if self.buf.len() < 8192 {
+                        if self.buf.len() < 16_384 {
                             self.buf.push(0x1b);
+                        } else {
+                            out.push(0x1b);
+                            out.push(b']');
+                            out.extend_from_slice(&self.buf);
+                            out.push(0x1b);
+                            self.buf.clear();
+                            self.state = ScanState::OscPassEsc;
                         }
-                    } else {
-                        if self.buf.len() + 2 <= 8192 {
-                            self.buf.push(0x1b);
-                            self.buf.push(b);
-                        }
+                    } else if self.buf.len() + 2 <= 16_384 && (self.buf.len() < 4 || self.buf.starts_with(b"133;")) {
+                        self.buf.push(0x1b);
+                        self.buf.push(b);
                         self.state = ScanState::Osc;
+                    } else {
+                        out.push(0x1b);
+                        out.push(b']');
+                        out.extend_from_slice(&self.buf);
+                        out.push(0x1b);
+                        out.push(b);
+                        self.buf.clear();
+                        self.state = ScanState::OscPass;
+                    }
+                }
+                ScanState::OscPass => {
+                    out.push(b);
+                    if b == 0x07 {
+                        self.state = ScanState::Ground;
+                    } else if b == 0x1b {
+                        self.state = ScanState::OscPassEsc;
+                    }
+                }
+                ScanState::OscPassEsc => {
+                    out.push(b);
+                    if b == b'\\' {
+                        self.state = ScanState::Ground;
+                    } else if b != 0x1b {
+                        self.state = ScanState::OscPass;
                     }
                 }
                 ScanState::Csi => {
                     self.buf.push(b);
                     if (0x40..=0x7e).contains(&b) {
                         let seq = std::mem::take(&mut self.buf);
-                        if matches!(seq.as_slice(), b"?1049h" | b"?1047h" | b"?47h") {
+                        if is_alt_screen_csi(&seq, b'h') {
                             flush(&mut out, &mut events);
                             events.push(StreamEvent::AltScreen(true));
                             out.push(0x1b);
                             out.push(b'[');
                             out.extend_from_slice(&seq);
-                        } else if matches!(seq.as_slice(), b"?1049l" | b"?1047l" | b"?47l") {
+                        } else if is_alt_screen_csi(&seq, b'l') {
                             // Forward alt-screen exit bytes BEFORE emitting AltScreen(false)
                             // so stdout receives `\x1b[?1049l` before suppression re-enables.
                             out.push(0x1b);
@@ -148,7 +197,13 @@ impl StreamScanner {
         events
     }
 
-    fn finish_osc(&mut self, out: &mut Vec<u8>, events: &mut Vec<StreamEvent>, flush: &impl Fn(&mut Vec<u8>, &mut Vec<StreamEvent>)) {
+    fn finish_osc(
+        &mut self,
+        out: &mut Vec<u8>,
+        events: &mut Vec<StreamEvent>,
+        flush: &impl Fn(&mut Vec<u8>, &mut Vec<StreamEvent>),
+        st_terminated: bool,
+    ) {
         let raw = std::mem::take(&mut self.buf);
         if let Some(rest) = raw.strip_prefix(b"133;") {
             flush(out, events);
@@ -173,11 +228,16 @@ impl StreamScanner {
             }
             return;
         }
-        // Not OSC 133: forward transparently
+        // Not OSC 133: forward transparently with original terminator
         out.push(0x1b);
         out.push(b']');
         out.extend_from_slice(&raw);
-        out.push(0x07);
+        if st_terminated {
+            out.push(0x1b);
+            out.push(b'\\');
+        } else {
+            out.push(0x07);
+        }
     }
 }
 
@@ -212,7 +272,13 @@ pub fn b64_decode_bytes(s: &str) -> Vec<u8> {
             _ => None,
         }
     };
-    let bytes: Vec<u8> = s.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    let owned: Vec<u8>;
+    let bytes: &[u8] = if s.bytes().any(|b| b.is_ascii_whitespace()) {
+        owned = s.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+        &owned
+    } else {
+        s.as_bytes()
+    };
     let mut out = Vec::with_capacity(bytes.len() * 3 / 4);
     for chunk in bytes.chunks(4) {
         if chunk.len() < 2 {
@@ -246,17 +312,25 @@ const BASH_INIT: &str = r#"
 export COMET_SHELL=1
 
 __comet_in_prompt=1
+__comet_last_pwd=""
+__comet_cwd_b64=""
 __comet_b64() { printf '%s' "$1" | base64 -w0 2>/dev/null || printf ''; }
+__comet_pwd_b64() {
+  if [ "$PWD" != "$__comet_last_pwd" ] || [ -z "$__comet_cwd_b64" ]; then
+    __comet_last_pwd="$PWD"
+    __comet_cwd_b64="$(__comet_b64 "$PWD")"
+  fi
+}
 
 __comet_precmd() {
-  local rc=$? d u
+  local rc=$? u
   __comet_in_prompt=1
-  d="$(__comet_b64 "$PWD")"
+  __comet_pwd_b64
   u="${PWD//%/%25}"
   u="${u// /%20}"
   u="${u//#/%23}"
   u="${u//\?/%3F}"
-  printf '\033]133;D;%d\007\033]7;file://%s%s\007\033]133;A;%s\007' "$rc" "${HOSTNAME:-localhost}" "$u" "$d"
+  printf '\033]133;D;%d\007\033]7;file://%s%s\007\033]133;A;%s\007' "$rc" "${HOSTNAME:-localhost}" "$u" "$__comet_cwd_b64"
   return "$rc"
 }
 
@@ -299,9 +373,10 @@ __comet_preexec() {
     cmd="$BASH_COMMAND"
   fi
   __comet_last_hist="$hline"
+  cmd="${cmd:0:2048}"
   c="$(__comet_b64 "$cmd")"
-  d="$(__comet_b64 "$PWD")"
-  printf '\033]133;C;%s;%s\007' "$c" "$d"
+  __comet_pwd_b64
+  printf '\033]133;C;%s;%s\007' "$c" "$__comet_cwd_b64"
 }
 
 if [[ "${PROMPT_COMMAND[*]:-}" != *__comet_precmd* ]]; then
@@ -333,7 +408,13 @@ trap '__comet_preexec' DEBUG
 /// exactly one candidate per line. Treating each line as an atomic candidate
 /// preserves filenames containing spaces, double spaces, `+`, parentheses, etc.
 pub fn parse_tab_suggestions(raw: &[u8]) -> Vec<String> {
-    let plain = crate::ansi::strip_ansi(raw);
+    // Use `strip_ansi_unbounded` so trailing empty lines (e.g., empty PS1) are preserved
+    // before popping the final prompt line.
+    let stripped = crate::ansi::strip_ansi_unbounded(raw);
+    let mut plain = String::from_utf8_lossy(&stripped);
+    if !raw.ends_with(b"\n") && plain.ends_with('\n') {
+        plain = std::borrow::Cow::Owned(plain[..plain.len() - 1].to_string());
+    }
     let mut lines: Vec<&str> = plain.split('\n').map(|l| l.trim_end_matches('\r')).collect();
     // Readline always prints `\r\n` before listing candidates, then redraws PS1.
     if lines.len() < 3 {
@@ -434,10 +515,41 @@ pub fn ctrl_c_in_shell(_terminal: &str) -> Result<()> {
     Err(crate::err::Error::new(crate::err::Code::BadArgs, "comet-core ctrl-c is Linux-only"))
 }
 
-/// Update tracked prompt text buffer from post-OSC-133;B output bytes.
+/// Update tracked prompt text buffer from post-OSC-133;B output bytes,
+/// stripping CSI/OSC/ESC escapes while preserving `\x08`, `\x7f`, `\r`, and `\n`.
 fn apply_prompt_echo(buf: &mut String, chunk: &[u8]) {
-    let plain = crate::ansi::strip_ansi(chunk);
-    for ch in plain.chars() {
+    let text = String::from_utf8_lossy(chunk);
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' {
+            match chars.peek().copied() {
+                Some('[') => {
+                    chars.next();
+                    for c in chars.by_ref() {
+                        if ('@'..='~').contains(&c) {
+                            break;
+                        }
+                    }
+                }
+                Some(']') => {
+                    chars.next();
+                    while let Some(c) = chars.next() {
+                        if c == '\x07' {
+                            break;
+                        }
+                        if c == '\x1b' && chars.peek() == Some(&'\\') {
+                            chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    chars.next();
+                }
+                None => {}
+            }
+            continue;
+        }
         match ch {
             '\x08' | '\x7f' => {
                 buf.pop();
@@ -452,6 +564,17 @@ fn apply_prompt_echo(buf: &mut String, chunk: &[u8]) {
             _ => {}
         }
     }
+}
+
+fn truncate_utf8(s: &str, max_bytes: usize) -> String {
+    if s.len() <= max_bytes {
+        return s.to_string();
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s[..end].to_string()
 }
 
 /// Sanitize a Tab-completion prefix before writing to bash's PTY master fd:
@@ -546,7 +669,7 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     use crate::proto::{self, Request};
     use std::collections::VecDeque;
     use std::ffi::CString;
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     use std::os::unix::net::UnixListener;
@@ -557,7 +680,11 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     const TIOCSCTTY: std::ffi::c_ulong = 0x540E;
     const TIOCGWINSZ: std::ffi::c_ulong = 0x5413;
     const TIOCSWINSZ: std::ffi::c_ulong = 0x5414;
+    const F_GETFL: i32 = 3;
+    const F_SETFL: i32 = 4;
+    const O_NONBLOCK: i32 = 0o4000;
     const POLLIN: i16 = 0x001;
+    const POLLOUT: i16 = 0x004;
     const POLLERR: i16 = 0x008;
     const POLLHUP: i16 = 0x010;
     const POLLNVAL: i16 = 0x020;
@@ -567,10 +694,13 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     const SIGWINCH: i32 = 28;
     const SIGCHLD: i32 = 17;
     const SIGHUP: i32 = 1;
+    const SIGKILL: i32 = 9;
     const SIGTERM: i32 = 15;
     const MAX_CHUNK_BYTES: usize = 64 * 1024;
     const MAX_QUEUED_OUTPUT_BYTES: usize = 512 * 1024;
     const MAX_QUEUED_REQS: usize = 256;
+    const MAX_MASTER_OUT_BYTES: usize = 1024 * 1024;
+    const MAX_CTRL_LINE_BYTES: u64 = 512 * 1024;
 
     #[repr(C)]
     #[derive(Clone, Copy, Default)]
@@ -609,6 +739,7 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
         fn dup2(oldfd: i32, newfd: i32) -> i32;
         fn close(fd: i32) -> i32;
         fn ioctl(fd: i32, req: std::ffi::c_ulong, ...) -> i32;
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
         fn tcgetattr(fd: i32, termios: *mut Termios) -> i32;
         fn tcsetattr(fd: i32, actions: i32, termios: *const Termios) -> i32;
         fn cfmakeraw(termios: *mut Termios);
@@ -677,15 +808,19 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
         .unwrap_or_else(|| format!("shell-{}", std::process::id()));
 
     // Sweep any stale dead `in.*.sock` files left behind by SIGKILLed tabs
+    // (only unlink on ConnectionRefused/NotFound so transient EAGAIN never unlinks a live socket!)
     if let Ok(rd) = std::fs::read_dir(&rt_dir) {
         for ent in rd.flatten() {
             let p = ent.path();
             if p.file_name()
                 .and_then(|n| n.to_str())
                 .is_some_and(|n| n.starts_with("in.") && n.ends_with(".sock"))
-                && std::os::unix::net::UnixStream::connect(&p).is_err()
             {
-                let _ = std::fs::remove_file(&p);
+                if let Err(e) = std::os::unix::net::UnixStream::connect(&p) {
+                    if matches!(e.kind(), std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotFound) {
+                        let _ = std::fs::remove_file(&p);
+                    }
+                }
             }
         }
     }
@@ -713,6 +848,17 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
         return Err(Error::new(Code::Io, format!("openpty failed: {}", std::io::Error::last_os_error())));
     }
 
+    // Pre-allocate execve CStrings BEFORE fork() so child never allocates or panics post-fork
+    let csh = CString::new(shell.as_bytes()).map_err(|_| Error::new(Code::BadArgs, "invalid shell path"))?;
+    let c_rc_args = match &init_path {
+        Some(rcf) => Some((
+            CString::new("--rcfile").unwrap(),
+            CString::new(rcf.as_str()).map_err(|_| Error::new(Code::BadArgs, "invalid rcfile path"))?,
+            CString::new("-i").unwrap(),
+        )),
+        None => None,
+    };
+
     let pid = unsafe { fork() };
     if pid < 0 {
         unsafe {
@@ -735,11 +881,7 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
             }
         }
         std::env::set_var("COMET_SHELL", "1");
-        let csh = CString::new(shell.as_bytes()).unwrap();
-        if let Some(rcf) = &init_path {
-            let f_flag = CString::new("--rcfile").unwrap();
-            let f_rc = CString::new(rcf.as_str()).unwrap();
-            let f_i = CString::new("-i").unwrap();
+        if let Some((f_flag, f_rc, f_i)) = &c_rc_args {
             let argv = [csh.as_ptr(), f_flag.as_ptr(), f_rc.as_ptr(), f_i.as_ptr(), std::ptr::null()];
             unsafe { execvp(csh.as_ptr(), argv.as_ptr()) };
         } else {
@@ -747,6 +889,14 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
             unsafe { execvp(csh.as_ptr(), argv.as_ptr()) };
         }
         std::process::exit(127);
+    }
+
+    // Put PTY master in O_NONBLOCK mode so >4 KiB exec/paste payloads never deadlock our sole poll thread!
+    unsafe {
+        let fl = fcntl(master, F_GETFL, 0);
+        if fl >= 0 {
+            fcntl(master, F_SETFL, fl | O_NONBLOCK);
+        }
     }
 
     unsafe {
@@ -927,6 +1077,8 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     let mut raw_input = false;
     let mut no_echo = false;
     let mut raw_since: Option<std::time::Instant> = None;
+    let mut canon_since: Option<std::time::Instant> = None;
+    let mut last_tty_sync = std::time::Instant::now();
     let mut tab_capture: Option<(std::time::Instant, Vec<u8>)> = None;
     // (last_activity, items, saw_list, orig_prefix_len)
     let mut remote_complete: Option<(std::time::Instant, Vec<String>, bool, usize)> = None;
@@ -939,35 +1091,52 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
         .unwrap_or_default();
     let mut in_prompt_input = false;
     let mut prompt_buf = String::new();
+    let mut master_out: VecDeque<u8> = VecDeque::new();
     let mut stdin_open = true;
     let mut buf = [0u8; 8192];
     let mut exit_code = 0;
+    let mut child_reaped = false;
 
-    let sync_tty_mode = |running: bool, alt_screen: bool, raw_input: &mut bool, no_echo: &mut bool, raw_since: &mut Option<std::time::Instant>| {
+    let sync_tty_mode = |running: bool,
+                         alt_screen: bool,
+                         raw_input: &mut bool,
+                         no_echo: &mut bool,
+                         raw_since: &mut Option<std::time::Instant>,
+                         canon_since: &mut Option<std::time::Instant>| {
         // When `running` is true (between OSC 133;C and 133;D), bash has already
         // restored ICANON|ECHO before executing the command. Checking termios
         // without requiring `fg_pgid != pid` catches inline TUIs inside command
         // substitutions (`zi` -> `$(zoxide query --interactive)`) and bash `read -s`.
+        // When ICANON stays restored for >=300ms (e.g. `zi && cargo build`), release `raw_input`.
         let (new_raw, new_no_echo) = if running {
             let mut tm = std::mem::MaybeUninit::<Termios>::zeroed();
             if unsafe { tcgetattr(master, tm.as_mut_ptr()) } == 0 {
                 let lflag = unsafe { tm.assume_init().c_lflag };
                 let cand_raw = (lflag & ICANON) == 0;
                 let no_ec = (lflag & ECHO) == 0;
-                let debounced_raw = if cand_raw {
+                let next_raw = if cand_raw {
+                    *canon_since = None;
                     let since = raw_since.get_or_insert_with(std::time::Instant::now);
-                    since.elapsed() >= Duration::from_millis(150)
+                    *raw_input || since.elapsed() >= Duration::from_millis(150)
                 } else {
                     *raw_since = None;
-                    false
+                    if *raw_input && !alt_screen {
+                        let cs = canon_since.get_or_insert_with(std::time::Instant::now);
+                        cs.elapsed() < Duration::from_millis(300)
+                    } else {
+                        *canon_since = None;
+                        false
+                    }
                 };
-                (debounced_raw || *raw_input, no_ec)
+                (next_raw, no_ec)
             } else {
                 *raw_since = None;
+                *canon_since = None;
                 (*raw_input, false)
             }
         } else {
             *raw_since = None;
+            *canon_since = None;
             (false, false)
         };
         if new_raw != *raw_input || new_no_echo != *no_echo {
@@ -999,6 +1168,42 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
         }
     };
 
+    let drain_master = |queue: &mut VecDeque<u8>| {
+        while !queue.is_empty() {
+            let (s1, _) = queue.as_slices();
+            if s1.is_empty() {
+                queue.make_contiguous();
+                continue;
+            }
+            let n = unsafe { write(master, s1.as_ptr().cast(), s1.len()) };
+            if n < 0 {
+                let k = std::io::Error::last_os_error().kind();
+                if k == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                if k == std::io::ErrorKind::WouldBlock {
+                    break;
+                }
+                queue.clear();
+                break;
+            }
+            if n == 0 {
+                break;
+            }
+            queue.drain(..n as usize);
+        }
+    };
+
+    let enqueue_master = |queue: &mut VecDeque<u8>, data: &[u8]| {
+        if data.is_empty() {
+            return;
+        }
+        let room = MAX_MASTER_OUT_BYTES.saturating_sub(queue.len());
+        let take = data.len().min(room);
+        queue.extend(&data[..take]);
+        drain_master(queue);
+    };
+
     loop {
         if TERM_SIG.swap(false, Ordering::SeqCst) {
             unsafe {
@@ -1015,41 +1220,39 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
         }
 
         let in_fd = in_listener.as_ref().map(|l| l.as_raw_fd()).unwrap_or(-1);
+        let master_events = POLLIN | if !master_out.is_empty() { POLLOUT } else { 0 };
         let mut fds = [
             Pollfd { fd: if stdin_open { 0 } else { -1 }, events: POLLIN, revents: 0 },
-            Pollfd { fd: master, events: POLLIN, revents: 0 },
+            Pollfd { fd: master, events: master_events, revents: 0 },
             Pollfd { fd: in_fd, events: POLLIN, revents: 0 },
         ];
         let pr = unsafe { poll(fds.as_mut_ptr(), 3u64, 50) };
         if pr < 0 {
             continue;
         }
-        if pr == 0 && running {
-            sync_tty_mode(running, alt_screen, &mut raw_input, &mut no_echo, &mut raw_since);
+        if running && (pr == 0 || last_tty_sync.elapsed() >= Duration::from_millis(50)) {
+            last_tty_sync = std::time::Instant::now();
+            sync_tty_mode(running, alt_screen, &mut raw_input, &mut no_echo, &mut raw_since, &mut canon_since);
         }
-        // Settle remote Tab completion (from GPUI prompt) after bash finishes echoing
-        if pr == 0 {
-            if let Some((since, _items, saw_list, orig_len)) = remote_complete.as_ref() {
-                // Fast settle (60ms) once candidates arrived or bash already expanded the prefix inline;
-                // allow 280ms when still waiting on a cold lazy-loaded bash-completion function.
-                let grew_inline = prompt_buf.len() > *orig_len;
-                let wait_ms = if *saw_list || grew_inline { 60 } else { 280 };
-                if since.elapsed() >= Duration::from_millis(wait_ms) {
-                    let (_, items, _, _) = remote_complete.take().unwrap();
-                    let completed = prompt_buf.clone();
-                    suggestions = items.clone();
-                    suggest_idx = None;
-                    tab_capture = None;
-                    send_req(Request::TermSuggest {
-                        terminal: terminal_id.clone(),
-                        items,
-                        selected: None,
-                        completed_line: if completed.is_empty() { None } else { Some(completed) },
-                    });
-                    // Keep hidden PTY prompt clean so next command starts fresh
-                    write_all(master, b"\x15");
-                    prompt_buf.clear();
-                }
+        // Settle remote Tab completion (from GPUI prompt) regardless of whether `poll()` returned 0 or >0
+        if let Some((since, _items, saw_list, orig_len)) = remote_complete.as_ref() {
+            let grew_inline = prompt_buf.len() > *orig_len;
+            let wait_ms = if *saw_list || grew_inline { 60 } else { 280 };
+            if since.elapsed() >= Duration::from_millis(wait_ms) {
+                let (_, items, _, _) = remote_complete.take().unwrap();
+                let completed = prompt_buf.clone();
+                suggestions = items.clone();
+                suggest_idx = None;
+                tab_capture = None;
+                send_req(Request::TermSuggest {
+                    terminal: terminal_id.clone(),
+                    items,
+                    selected: None,
+                    completed_line: if completed.is_empty() { None } else { Some(completed) },
+                });
+                // Keep hidden PTY prompt clean so next command starts fresh
+                enqueue_master(&mut master_out, b"\x15");
+                prompt_buf.clear();
             }
         }
 
@@ -1057,8 +1260,14 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
         let mut status: i32 = 0;
         let wr = unsafe { waitpid(pid, &mut status, WNOHANG) };
         if wr == pid {
+            child_reaped = true;
             exit_code = if (status & 0x7f) == 0 { (status >> 8) & 0xff } else { 128 + (status & 0x7f) };
             break;
+        }
+
+        // Drain queued outbound writes to PTY master when writable
+        if (fds[1].revents & POLLOUT) != 0 && !master_out.is_empty() {
+            drain_master(&mut master_out);
         }
 
         // Control messages from Modern Terminal UI (`exec`, `complete`, `ctrl_c`, `type`)
@@ -1067,12 +1276,12 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                 while let Ok((stream, _)) = listener.accept() {
                     let _ = stream.set_read_timeout(Some(Duration::from_millis(100)));
                     let mut line = String::new();
-                    if BufReader::new(stream).read_line(&mut line).is_ok() {
+                    if BufReader::new(stream.take(MAX_CTRL_LINE_BYTES)).read_line(&mut line).is_ok() {
                         if let Ok(v) = serde_json::from_str::<serde_json::Value>(line.trim()) {
                             let op = v.get("op").and_then(|x| x.as_str()).unwrap_or("type");
                             match op {
                                 "ctrl_c" => {
-                                    write_all(master, b"\x03");
+                                    enqueue_master(&mut master_out, b"\x03");
                                     remote_complete = None;
                                     tab_capture = None;
                                     suggestions.clear();
@@ -1092,30 +1301,30 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                                     suggest_idx = None;
                                     if !running && !alt_screen {
                                         // Clear any stale partial line on hidden bash PTY, then run
-                                        write_all(master, b"\x15");
+                                        enqueue_master(&mut master_out, b"\x15");
                                         prompt_buf.clear();
                                         let norm = text.replace("\r\n", "\n").replace('\r', "\n");
                                         pending_exec_cmd = if norm.contains('\n') {
-                                            Some(norm.trim().to_string())
+                                            Some(truncate_utf8(norm.trim(), 4096))
                                         } else {
                                             None
                                         };
                                     }
                                     let payload = format_exec_bytes(text);
-                                    write_all(master, &payload);
+                                    enqueue_master(&mut master_out, &payload);
                                 }
                                 "complete" => {
                                     if !running && !alt_screen {
                                         let raw_text = v.get("text").and_then(|x| x.as_str()).unwrap_or("");
                                         let text = sanitize_complete_prefix(raw_text);
                                         // Clear hidden PTY line, type single-line prefix + Tab, capture completions
-                                        write_all(master, b"\x15");
+                                        enqueue_master(&mut master_out, b"\x15");
                                         prompt_buf.clear();
                                         in_prompt_input = true;
                                         tab_capture = Some((std::time::Instant::now(), Vec::new()));
                                         remote_complete = Some((std::time::Instant::now(), Vec::new(), false, text.len()));
-                                        write_all(master, text.as_bytes());
-                                        write_all(master, b"\t");
+                                        enqueue_master(&mut master_out, text.as_bytes());
+                                        enqueue_master(&mut master_out, b"\t");
                                     }
                                 }
                                 _ => {
@@ -1137,7 +1346,7 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                                                 prompt_buf.clone()
                                             };
                                             let bytes = format_injection(&effective_prompt, text, replace);
-                                            write_all(master, &bytes);
+                                            enqueue_master(&mut master_out, &bytes);
                                             if replace && !suggestions.is_empty() {
                                                 suggestions.clear();
                                                 suggest_idx = None;
@@ -1212,7 +1421,7 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                             });
                         }
                     }
-                    write_all(master, slice);
+                    enqueue_master(&mut master_out, slice);
                 } else {
                     stdin_open = false;
                 }
@@ -1223,17 +1432,32 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
 
         // PTY master → scanner → stdout / serve
         if (fds[1].revents & POLLIN) != 0 {
+            let mut got_eof = false;
             let n = loop {
                 let r = unsafe { read(master, buf.as_mut_ptr().cast(), buf.len()) };
-                if r < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
-                    continue;
+                if r < 0 {
+                    let k = std::io::Error::last_os_error().kind();
+                    if k == std::io::ErrorKind::Interrupted {
+                        continue;
+                    }
+                    if k == std::io::ErrorKind::WouldBlock {
+                        break 0;
+                    }
+                    got_eof = true;
+                    break -1;
+                }
+                if r == 0 {
+                    got_eof = true;
                 }
                 break r;
             };
-            if n <= 0 {
+            if got_eof {
                 break;
             }
-            sync_tty_mode(running, alt_screen, &mut raw_input, &mut no_echo, &mut raw_since);
+            if n == 0 {
+                continue;
+            }
+            sync_tty_mode(running, alt_screen, &mut raw_input, &mut no_echo, &mut raw_since, &mut canon_since);
 
             for ev in scanner.feed(&buf[..n as usize]) {
                 let suppress = quiet.load(Ordering::Relaxed) && running && !alt_screen && !raw_input && !no_echo;
@@ -1244,6 +1468,7 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                         prompt_buf.clear();
                         pending_exec_cmd = None;
                         raw_since = None;
+                        canon_since = None;
                         if alt_screen {
                             // Recover cleanly if a TUI was SIGKILLed without exiting alternate screen
                             alt_screen = false;
@@ -1267,6 +1492,7 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                         // immediately so the terminal answers the DSR query cleanly.
                         if running && !alt_screen && !raw_input {
                             raw_input = true;
+                            canon_since = None;
                             send_req(Request::TermMode { terminal: terminal_id.clone(), alt_screen, raw_input, no_echo, cwd: None });
                         }
                     }
@@ -1301,7 +1527,10 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                         remote_complete = None;
                         suggestions.clear();
                         suggest_idx = None;
-                        let effective_cmd = pending_exec_cmd.take().filter(|s| !s.is_empty()).unwrap_or(cmd);
+                        let effective_cmd = truncate_utf8(
+                            pending_exec_cmd.take().filter(|s| !s.is_empty()).as_deref().unwrap_or(&cmd),
+                            4096,
+                        );
                         if !cwd.is_empty() && cwd != last_proc_cwd && std::env::set_current_dir(&cwd).is_ok() {
                             last_proc_cwd = cwd.clone();
                         }
@@ -1313,6 +1542,7 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                         in_prompt_input = false;
                         prompt_buf.clear();
                         raw_since = None;
+                        canon_since = None;
                         if alt_screen || raw_input || no_echo {
                             if alt_screen {
                                 // Recover cleanly if a TUI was SIGKILLed without exiting alternate screen
@@ -1330,10 +1560,13 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
                     }
                     StreamEvent::AltScreen(on) => {
                         alt_screen = on;
+                        if !on {
+                            canon_since = None;
+                        }
                         send_req(Request::TermMode { terminal: terminal_id.clone(), alt_screen, raw_input, no_echo, cwd: None });
                     }
                     StreamEvent::Output(chunk) => {
-                        if running && !alt_screen {
+                        if running && !alt_screen && !raw_input && !no_echo {
                             send_chunk(&terminal_id, &chunk);
                         } else if !running && !alt_screen {
                             if in_prompt_input {
@@ -1369,6 +1602,43 @@ pub fn run_shell(shell_arg: Option<&str>) -> Result<()> {
     }
     let _ = std::io::stdout().flush();
     unsafe { close(master) };
+
+    // Always reap child cleanly to capture real exit code on POLLHUP/EIO and avoid zombies on SIGTERM
+    if !child_reaped {
+        let dl = std::time::Instant::now() + Duration::from_millis(300);
+        let mut status: i32 = 0;
+        loop {
+            let wr = unsafe { waitpid(pid, &mut status, WNOHANG) };
+            if wr == pid {
+                child_reaped = true;
+                exit_code = if (status & 0x7f) == 0 { (status >> 8) & 0xff } else { 128 + (status & 0x7f) };
+                break;
+            }
+            if wr < 0 {
+                child_reaped = true;
+                break;
+            }
+            if std::time::Instant::now() >= dl {
+                unsafe {
+                    kill(-pid, SIGKILL);
+                    kill(pid, SIGKILL);
+                }
+                let wr2 = unsafe { waitpid(pid, &mut status, WNOHANG) };
+                if wr2 == pid {
+                    child_reaped = true;
+                    exit_code = if (status & 0x7f) == 0 { (status >> 8) & 0xff } else { 128 + (status & 0x7f) };
+                }
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    let _ = child_reaped;
+
+    // Close any active running block cleanly so no ghost "running" block or open spool FD lingers
+    if running {
+        send_req(Request::TermDone { terminal: terminal_id.clone(), exit_code, at: now_ms() });
+    }
     send_req(Request::TermMode { terminal: terminal_id, alt_screen: false, raw_input: false, no_echo: false, cwd: None });
     {
         let (lock, cvar) = &*tx_state;
@@ -1531,5 +1801,32 @@ mod tests {
             "BASH_INIT must not concatenate PROMPT_COMMAND with '; ' (causes ';;' syntax error)"
         );
         assert!(BASH_INIT.contains("PROMPT_COMMAND:+$'\\n'$PROMPT_COMMAND"));
+    }
+
+    #[test]
+    fn combined_decset_osc52_passthrough_and_prompt_echo_bs_cr() {
+        let mut sc = StreamScanner::new();
+        // Combined DECSET/DECRST with multiple semicolon parameters
+        let evs = sc.feed(b"\x1b[?2004;1049hhi\x1b[?1049;2004l");
+        assert!(evs.iter().any(|e| matches!(e, StreamEvent::AltScreen(true))));
+        assert!(evs.iter().any(|e| matches!(e, StreamEvent::AltScreen(false))));
+
+        // Large OSC 52 (>16 KiB) passes through verbatim with original ST terminator
+        let payload = "A".repeat(20_000);
+        let osc52 = format!("\x1b]52;c;{payload}\x1b\\after");
+        let evs2 = sc.feed(osc52.as_bytes());
+        let joined: Vec<u8> = evs2.iter().flat_map(|e| match e { StreamEvent::Output(b) => b.as_slice(), _ => &[] }).copied().collect();
+        assert_eq!(joined, osc52.as_bytes());
+
+        // apply_prompt_echo preserves BS/DEL/CR while stripping ANSI SGR
+        let mut pbuf = String::new();
+        apply_prompt_echo(&mut pbuf, b"\x1b[32mhello\x1b[0m\x08\x08p");
+        assert_eq!(pbuf, "help");
+        apply_prompt_echo(&mut pbuf, b"\rnew");
+        assert_eq!(pbuf, "new");
+
+        // parse_tab_suggestions preserves last candidate when PS1 is empty
+        let empty_ps1 = b"ls \r\nalpha\r\nbeta\r\n";
+        assert_eq!(parse_tab_suggestions(empty_ps1), vec!["alpha", "beta"]);
     }
 }

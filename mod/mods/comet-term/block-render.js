@@ -1,7 +1,6 @@
 // GPUI block cards, ANSI output viewport, pickers, suggestions, prompt bar, and agent HUD renderers.
 import { div, svg, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { run, focused } from "herdr";
 import { BG, HEADER_BG, HEADER_LINE, CARD_BG, TILE_BG, RAISED, FRAME_STROKE, GRID_COLOR, STAR_COLOR, FG, MUTED, DIM, WHITE, AMBER, CYAN, GREEN, RED, SENS_BG, SENS_TEXT, VIOLET, SKY, PINK, ICON, BLOCK_PAD_L, BLOCK_PAD_R, GRID_PITCH, SUGGEST_MAX_ROWS, HIST_MAX_ROWS, MAX_PROMPT_LINES, col, alpha, mix, cachedPath, shortCwd, absPath, uiZoom, pill, iconBtn, formatBytes } from "./theme.js";
 import { cursorLineCol, promptLineH, promptBoxHeight, suggestColsFor, suggestPanelHeight, historyPanelHeight } from "./helpers.js";
 
@@ -116,6 +115,9 @@ export const blockRenderMethods = {
       ? [Math.min(this.blockVisual.anchor, cur), Math.max(this.blockVisual.anchor, cur)]
       : null;
     const marks = this.bstate.getMarks(b.id);
+    const outBnd = (this.outSel && this.outSel.blockId === b.id && this.outSel.moved)
+      ? this.outSelBounds()
+      : null;
 
     const els = [];
     for (let i = first; i < last; i++) {
@@ -138,13 +140,10 @@ export const blockRenderMethods = {
           : diffBg;
       const barCol = isCur ? c : ((isVis || isMark) ? AMBER : null);
       let selCols = null;
-      if (this.outSel && this.outSel.blockId === b.id && this.outSel.moved) {
-        const bnd = this.outSelBounds();
-        if (bnd && i >= bnd.r0 && i <= bnd.r1) {
-          const lo = i === bnd.r0 ? bnd.c0 : 0;
-          const hi = i === bnd.r1 ? bnd.c1 : 999999;
-          if (hi > lo) selCols = [lo, hi];
-        }
+      if (outBnd && i >= outBnd.r0 && i <= outBnd.r1) {
+        const lo = i === outBnd.r0 ? outBnd.c0 : 0;
+        const hi = i === outBnd.r1 ? outBnd.c1 : 999999;
+        if (hi > lo) selCols = [lo, hi];
       }
       els.push(
         h_flex().id(`ct-al-${b.id}-${i}`).absolute().left(pad - 4).right(rightPad - 4).top(pad + i * step - innerScroll)
@@ -306,7 +305,7 @@ export const blockRenderMethods = {
         const pe = this.pipeEdit;
         const pPre = pe.query.slice(0, pe.at);
         const pPost = pe.query.slice(pe.at);
-        const fromFlt = activeFilter && !visInfo.error;
+        const fromFlt = Boolean(!diffActive && activeFilter && !visInfo.error);
         const stageHint = fromFlt
           ? `from /${activeFilter.slice(0, 18)}/ → stage ${pipeStage + 2} · Enter run · Esc cancel`
           : `stage ${pipeStage + 1} · Enter run · Esc cancel`;
@@ -398,6 +397,7 @@ export const blockRenderMethods = {
       })
       .on_click((_e, cx) => {
         cx.stop_propagation();
+        if (this.outSel?.moved) return;
         if (isFocused) this.exitBlockMode(cx);
         else this.enterBlockMode(b.id, cx);
       })
@@ -674,8 +674,13 @@ export const blockRenderMethods = {
     const isMulti = lines.length > 1;
     const visCount = Math.min(MAX_PROMPT_LINES, lines.length);
     const maxLineOff = Math.max(0, lines.length - visCount);
-    if (lc.lineIdx < this.promptScrollLine) this.promptScrollLine = lc.lineIdx;
-    else if (lc.lineIdx >= this.promptScrollLine + visCount) this.promptScrollLine = lc.lineIdx - visCount + 1;
+    const cursorOrLenChanged = this.cursor !== this._lastPromptCursor || this.input.length !== this._lastPromptLen;
+    if (cursorOrLenChanged) {
+      if (lc.lineIdx < this.promptScrollLine) this.promptScrollLine = lc.lineIdx;
+      else if (lc.lineIdx >= this.promptScrollLine + visCount) this.promptScrollLine = lc.lineIdx - visCount + 1;
+      this._lastPromptCursor = this.cursor;
+      this._lastPromptLen = this.input.length;
+    }
     this.promptScrollLine = Math.max(0, Math.min(maxLineOff, this.promptScrollLine));
 
     const pLineH = promptLineH(m);

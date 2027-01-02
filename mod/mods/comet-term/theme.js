@@ -1,6 +1,6 @@
 // Shared visual palette, icons, layout metrics, path/cache helpers, and
 // reusable pill/icon primitives for Comet Terminal.
-import { div, svg } from "gpui-kit";
+import { svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { shared, home, settings as hostSettings } from "herdr";
 
@@ -66,6 +66,7 @@ export const MATRIX_BAR_KEY = "matrix.bar";
 export const MATRIX_TERM_BLOCKS_KEY = "comet.term.blocks";
 export const FILES_BAR_KEY = "ram.files.bar";
 export const RIFT_BAR_KEY = "ram.rift.bar";
+export const SIDE_KB_KEY = "ram.side.kb";
 export const KB_TOOK_KEY = "ram.kb.took";
 export const KEY_CONTEXT = "CometTerm";
 export const KEYS_BOUND_KEY = "comet.term.keysBound";

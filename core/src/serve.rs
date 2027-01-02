@@ -1108,25 +1108,30 @@ fn read_request(stream: &UnixStream) -> std::result::Result<Vec<u8>, Option<Erro
     }
 }
 
-/// Writes the answer line within DEADLINE: a client that doesn't take it
-/// is let go.
+/// Writes the answer line within DEADLINE without allocating a duplicate String copy.
 fn write_answer(stream: &UnixStream, text: &str) {
     let deadline = Instant::now() + DEADLINE;
-    let bytes = format!("{text}\n").into_bytes();
-    let mut at = 0;
-    while at < bytes.len() {
-        let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return;
-        }
-        let _ = stream.set_write_timeout(Some(left));
-        match (&*stream).write(&bytes[at..]) {
-            Ok(0) => return,
-            Ok(k) => at += k,
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
-            Err(_) => return,
+    for chunk in [text.as_bytes(), b"\n".as_slice()] {
+        let mut at = 0;
+        while at < chunk.len() {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            let _ = stream.set_write_timeout(Some(left));
+            match (&*stream).write(&chunk[at..]) {
+                Ok(0) => return,
+                Ok(k) => at += k,
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+                Err(_) => return,
+            }
         }
     }
+}
+
+fn clamp_wait_secs(wait: f64, lo: f64, hi: f64) -> Duration {
+    let secs = if wait.is_finite() { wait.clamp(lo, hi) } else { lo };
+    Duration::from_secs_f64(secs)
 }
 
 /// A picture as `next` prints it: `"comet":1,"kind":"picture"` first.
@@ -1540,7 +1545,7 @@ impl Server {
         let now = Instant::now();
         match req {
             Request::Next { space, after, run, wait, unfold, changes, lag_drawn } => {
-                let wait = Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT));
+                let wait = clamp_wait_secs(wait, 0.0, MAX_WAIT);
                 let hard = now + wait + self.timing.listing;
                 // A look at the lag as the call comes (LAG_RISE's every look).
                 self.lag_seen(now);
@@ -1560,7 +1565,7 @@ impl Server {
                 let _ = reply.send(self.status().to_string());
             }
             Request::Execs { after, run, wait } => {
-                let deadline = now + Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT));
+                let deadline = now + clamp_wait_secs(wait, 0.0, MAX_WAIT);
                 self.waiting_execs.push(ExecWaiting { after, run, deadline, reply });
                 self.answer_execs(now);
             }
@@ -1604,7 +1609,7 @@ impl Server {
             }
             Request::ClearBlocks { terminal } => {
                 self.blocks.clear(&terminal, crate::time::ms(now_ns()));
-                crate::serve_blocks::clear_spool_cache(&self.spool_index);
+                crate::serve_blocks::prune_spool_cache(&self.spool_index);
                 let _ = reply.send(json!({"comet": 1, "kind": "ack"}).to_string());
                 self.answer_blocks(now);
             }
@@ -1613,7 +1618,15 @@ impl Server {
                 let _ = reply.send(json!({"comet": 1, "kind": "running_cmds", "cmds": cmds}).to_string());
             }
             Request::BlockOutput { terminal, id } => {
-                crate::serve_blocks::handle_block_output(&self.blocks, &self.io_workers, &mut self.temp_seq, &terminal, id, reply);
+                crate::serve_blocks::handle_block_output(
+                    &self.blocks,
+                    &self.io_workers,
+                    &mut self.temp_seq,
+                    &terminal,
+                    id,
+                    crate::time::ms(now_ns()),
+                    reply,
+                );
             }
             Request::BlockPipeInput { terminal, id, stage } => {
                 crate::serve_blocks::handle_block_pipe_input(
@@ -1715,7 +1728,7 @@ impl Server {
                 crate::serve_blocks::handle_history(&self.blocks, &self.io_workers, &terminal, query, limit, reply);
             }
             Request::Blocks { terminal, space: _, after, wait, width, height, scroll_y, tabs, agent } => {
-                let deadline = now + Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT));
+                let deadline = now + clamp_wait_secs(wait, 0.0, MAX_WAIT);
                 self.blocks.touch_view(&terminal, crate::time::ms(now_ns()));
                 self.waiting_blocks.push(BlockWaiting { terminal, after, deadline, width, height, scroll_y, tabs, agent, reply });
                 self.answer_blocks(now);
@@ -1724,7 +1737,7 @@ impl Server {
                 // The self-test: every installed watcher wanted meanwhile,
                 // answered SELFTEST_AFTER after the last one's events became
                 // whole, at `wait` at the latest (answer_probes).
-                let deadline = now + Duration::from_secs_f64(wait.clamp(0.5, 30.0));
+                let deadline = now + clamp_wait_secs(wait, 0.5, 30.0);
                 let installed: Vec<usize> = (0..self.pipes.len()).filter(|&i| is_fifo(&self.pipes[i].path)).collect();
                 for &i in &installed {
                     self.pipes[i].probe = Some(deadline);
@@ -1745,7 +1758,7 @@ impl Server {
                     let _ = reply.send(e.json().to_string());
                 }
                 Some(i) => {
-                    let deadline = now + Duration::from_secs_f64(wait.clamp(0.5, 30.0));
+                    let deadline = now + clamp_wait_secs(wait, 0.5, 30.0);
                     self.pipes[i].probe = Some(deadline);
                     self.probing.push(Probing { pipe: i, events_before: self.pipes[i].events, asked: now, deadline, reply, pid, kinds: BTreeSet::new(), installed: Vec::new() });
                 }
@@ -1979,8 +1992,20 @@ impl Server {
             self.engine.maintain(wall);
             if now.duration_since(self.last_tmp_sweep) >= Duration::from_secs(60) {
                 self.last_tmp_sweep = now;
-                let live_spools = self.blocks.active_spool_paths();
-                crate::serve_blocks::sweep_stale_shell_tmp(&live_spools, Duration::from_secs(60), false);
+                static SWEEP_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+                if !SWEEP_BUSY.swap(true, std::sync::atomic::Ordering::AcqRel) {
+                    let live_spools = self.blocks.active_spool_paths();
+                    if std::thread::Builder::new()
+                        .name("comet-tmp-sweep".into())
+                        .spawn(move || {
+                            crate::serve_blocks::sweep_stale_shell_tmp(&live_spools, Duration::from_secs(60), false);
+                            SWEEP_BUSY.store(false, std::sync::atomic::Ordering::Release);
+                        })
+                        .is_err()
+                    {
+                        SWEEP_BUSY.store(false, std::sync::atomic::Ordering::Release);
+                    }
+                }
             }
         }
     }
@@ -2234,7 +2259,8 @@ impl Server {
                 self.blocks.attach_file(&addr, path, "read", None, ms);
             }
             crate::event::What::Exit { code, signal } => {
-                let start_ms = crate::time::ms(pr.start);
+                // Linux `sys::signal_verified` compares against boot-clock `/proc/pid/stat` field 22.
+                let start_ms = crate::time::ms(pr.boot_start.unwrap_or(pr.start));
                 self.blocks.attach_proc(
                     &addr,
                     crate::blocks::BlockProc {
@@ -2301,7 +2327,7 @@ impl Server {
                     &addr,
                     crate::blocks::BlockProc {
                         pid: pr.pid,
-                        start_ms: crate::time::ms(pr.start),
+                        start_ms: crate::time::ms(pr.boot_start.unwrap_or(pr.start)),
                         name: pr.name.clone(),
                         running: true,
                         exit_code: None,
@@ -2324,6 +2350,8 @@ impl Server {
         for w in std::mem::take(&mut self.waiting_blocks) {
             let cur_seq = self.blocks.seq_of(&w.terminal);
             if w.after == Some(cur_seq) && now < w.deadline {
+                // Keep VIEW_LEASE alive while an active client is long-polling `--wait > 6s`.
+                self.blocks.touch_view(&w.terminal, now_ms);
                 self.waiting_blocks.push(w);
                 continue;
             }

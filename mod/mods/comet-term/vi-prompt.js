@@ -1,6 +1,6 @@
 // Zsh vi-mode prompt editing, Tab completion, history/file pickers, and drag-and-drop.
 import { shared, setShared, run, exec, home } from "herdr";
-import { SUGGEST_MAX_ROWS, HIST_MAX_ROWS, FILES_DRAG_KEY, MATRIX_DRAG_KEY, col, coreBin, absPath, uiZoom, fontMetrics } from "./theme.js";
+import { SUGGEST_MAX_ROWS, HIST_MAX_ROWS, FILES_DRAG_KEY, MATRIX_DRAG_KEY, coreBin, absPath, uiZoom, fontMetrics } from "./theme.js";
 import { isSpace, viNextWord, viPrevWord, viEndWord, firstNonBlank, viWordBounds, wordBack, shellQuoteIfNeeded, shellQuotePathLiteral, sanitizeDroppedPaths, applySuggestionToBase, encodeB64UrlUtf8, vimKeyChar, cursorLineCol, moveCursorVert, editLine, suggestColsFor } from "./helpers.js";
 
 export const viPromptMethods = {
@@ -98,6 +98,8 @@ export const viPromptMethods = {
     const g = this.ghostSuggestion();
     if (!g) return false;
     this.pushUndo();
+    this.promptSelAnchor = null;
+    this.promptDrag = null;
     this.input += g;
     this.cursor = this.input.length;
     this.pendingComplete = null;
@@ -112,6 +114,8 @@ export const viPromptMethods = {
     const m = g.match(/^(\s*\S+)/);
     const piece = m ? m[1] : g;
     this.pushUndo();
+    this.promptSelAnchor = null;
+    this.promptDrag = null;
     this.input += piece;
     this.cursor = this.input.length;
     this.pendingComplete = null;
@@ -190,6 +194,8 @@ export const viPromptMethods = {
     const clean = String(text ?? "");
     if (!clean) return;
     this.pendingComplete = null;
+    this.promptSelAnchor = null;
+    this.promptDrag = null;
     this.pushUndo();
     if (replaceWord) {
       let linePref, base, tail;
@@ -235,6 +241,8 @@ export const viPromptMethods = {
     }
     const item = this.localSuggestions[this.localSuggestIdx];
     const head = (this.suggestLinePrefix || "") + applySuggestionToBase(this.suggestBaseInput, item);
+    this.promptSelAnchor = null;
+    this.promptDrag = null;
     this.input = head + (this.suggestTail || "");
     this.cursor = head.length;
 
@@ -307,6 +315,8 @@ export const viPromptMethods = {
 
   stepHistory(delta, cx) {
     this.pendingComplete = null;
+    this.promptSelAnchor = null;
+    this.promptDrag = null;
     if (delta > 0) {
       if (this.upHistory.length > 0) {
         if (this.upIdx === -1) this.savedDraft = this.input;
@@ -350,6 +360,8 @@ export const viPromptMethods = {
   },
 
   handleViNormal(k, e, cx) {
+    this.promptSelAnchor = null;
+    this.promptDrag = null;
     const ks = e.keystroke;
     const mod = e.modifiers ?? {};
     const v = this.input;
@@ -381,7 +393,7 @@ export const viPromptMethods = {
       this.viOp = null;
       if (!k || k.length !== 1) return;
       if (op === "r") {
-        if (v.length > 0) {
+        if (v.length > 0 && v[at] !== "\n") {
           this.pushUndo();
           this.input = v.slice(0, at) + k + v.slice(at + 1);
         }
@@ -420,7 +432,7 @@ export const viPromptMethods = {
       const act = this.viOp[0], around = this.viOp[1] === "a";
       this.viOp = null;
       if (k === "w" || k === "W") {
-        const [s, en] = viWordBounds(v, at, around);
+        const [s, en] = viWordBounds(v, at, around, k === "W");
         this.applyViRange(act, s, en, cx);
       }
       return;
@@ -615,7 +627,6 @@ export const viPromptMethods = {
       this.fileDragOver = false;
     }
 
-    const tgt = this.currentTarget();
     const anyRunning = (this.frame?.blocks ?? []).some(b => b.running);
 
     // 1. Ctrl+R Fuzzy History Picker (Enter loads into prompt; never auto-executes)
@@ -631,6 +642,8 @@ export const viPromptMethods = {
         this.histOpen = false;
         if (pick) {
           this.pushUndo();
+          this.promptSelAnchor = null;
+          this.promptDrag = null;
           this.input = pick;
           this.cursor = pick.length;
           this.viMode = "insert";
@@ -837,12 +850,14 @@ export const viPromptMethods = {
       if (this.localSuggestions.length > 0) {
         this.localSuggestions = [];
         this.localSuggestIdx = null;
-      } else if (anyRunning && tgt.terminal) {
-        exec(coreBin(), ["ctrl-c", "--terminal", tgt.terminal], { timeout: 2000 }).catch(() => {});
+      } else if (anyRunning) {
+        const tgt = this.currentTarget();
+        if (tgt.terminal) exec(coreBin(), ["ctrl-c", "--terminal", tgt.terminal], { timeout: 2000 }).catch(() => {});
       } else {
         this.input = "";
         this.cursor = 0;
         this.promptSelAnchor = null;
+        this.promptDrag = null;
         this.viMode = "insert";
         this.viOp = null;
         this.upIdx = -1;
@@ -872,7 +887,6 @@ export const viPromptMethods = {
       cx.stop_propagation();
       this.localSuggestions = [];
       this.localSuggestIdx = null;
-      this.focusedBlockId = null;
       this.viOp = null;
       cx.notify();
       return;
@@ -908,13 +922,21 @@ export const viPromptMethods = {
     if (ks === "shift-enter") {
       cx.stop_propagation();
       this.pushUndo();
-      if (this.viMode === "normal") {
-        this.viMode = "insert";
-        this.viOp = null;
-        this.cursor = Math.min(this.input.length, this.input.length ? this.cursor + 1 : 0);
+      if (this.promptSelRange()) {
+        const sel = this.promptSelRange();
+        this.input = this.input.slice(0, sel[0]) + "\n" + this.input.slice(sel[1]);
+        this.cursor = sel[0] + 1;
+        this.promptSelAnchor = null;
+        this.promptDrag = null;
+      } else {
+        if (this.viMode === "normal") {
+          this.viMode = "insert";
+          this.viOp = null;
+          this.cursor = Math.min(this.input.length, this.input.length ? this.cursor + 1 : 0);
+        }
+        this.input = this.input.slice(0, this.cursor) + "\n" + this.input.slice(this.cursor);
+        this.cursor += 1;
       }
-      this.input = this.input.slice(0, this.cursor) + "\n" + this.input.slice(this.cursor);
-      this.cursor += 1;
       this.pendingComplete = null;
       this.localSuggestions = [];
       this.localSuggestIdx = null;
@@ -930,22 +952,22 @@ export const viPromptMethods = {
       return;
     }
 
-    // 6. Esc (or Ctrl+[): dismiss selections/suggestions first, then unfocus scrollable block, else enter vi Normal mode
+    // 6. Esc (or Ctrl+[): dismiss selections/suggestions first, else enter vi Normal mode
     if (ks === "escape" || ks === "ctrl-[") {
       cx.stop_propagation();
       this.pendingComplete = null;
       if (this.promptSelRange() || this.outSel) {
         this.promptSelAnchor = null;
+        this.promptDrag = null;
         this.outSel = null;
       } else if (this.localSuggestions.length > 0) {
         this.localSuggestions = [];
         this.localSuggestIdx = null;
-      } else if (this.focusedBlockId != null) {
-        this.focusedBlockId = null;
       } else if (this.viMode === "insert") {
         this.viMode = "normal";
         this.viOp = null;
-        this.cursor = Math.max(0, this.cursor - 1);
+        const lc = this.input.includes("\n") ? cursorLineCol(this.input, this.cursor) : null;
+        this.cursor = Math.max(lc ? lc.lineStart : 0, this.cursor - 1);
       } else {
         this.viOp = null;
       }
@@ -963,7 +985,8 @@ export const viPromptMethods = {
         if (this.viMode === "insert") {
           this.viMode = "normal";
           this.viOp = null;
-          this.cursor = Math.max(0, this.cursor - 1);
+          const lc = this.input.includes("\n") ? cursorLineCol(this.input, this.cursor) : null;
+          this.cursor = Math.max(lc ? lc.lineStart : 0, this.cursor - 1);
         }
         this.handleViNormal(k, e, cx);
         cx.notify();
@@ -1036,6 +1059,8 @@ export const viPromptMethods = {
       cx.stop_propagation();
       const prev = this.undoStack.pop();
       if (prev) {
+        this.promptSelAnchor = null;
+        this.promptDrag = null;
         this.input = prev.input;
         this.cursor = Math.min(prev.cursor, this.input.length);
         this.pendingComplete = null;
@@ -1078,7 +1103,7 @@ export const viPromptMethods = {
         cx.notify();
         return;
       }
-      const typedCh = (typeof e.key_char === "string" && e.key_char.length > 0 && !mod.control && !mod.alt && !mod.platform)
+      const typedCh = (typeof e.key_char === "string" && e.key_char.length > 0 && !mod.control && !mod.alt && !mod.platform && !/[\x00-\x1f\x7f]/.test(e.key_char))
         ? e.key_char
         : (ks === "space" ? " " : null);
       if (typedCh) {
@@ -1093,11 +1118,22 @@ export const viPromptMethods = {
         cx.notify();
         return;
       }
-      if (ks === "ctrl-v" || ks === "ctrl-shift-v") {
-        this.deletePromptSel();
-      } else {
+      if (ks === "ctrl-v" || ks === "ctrl-shift-v" || ks === "shift-insert") {
+        cx.stop_propagation();
+        const raw = String(cx.read_from_clipboard?.() ?? "");
+        const pasted = raw.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+        this.pushUndo();
+        this.input = this.input.slice(0, activeSel[0]) + pasted + this.input.slice(activeSel[1]);
+        this.cursor = activeSel[0] + pasted.length;
         this.promptSelAnchor = null;
+        this.pendingComplete = null;
+        this.localSuggestions = [];
+        this.localSuggestIdx = null;
+        this.upIdx = -1;
+        cx.notify();
+        return;
       }
+      this.promptSelAnchor = null;
     }
 
     // 11. Insert mode: line editing (multi-line aware)
@@ -1305,6 +1341,8 @@ export const viPromptMethods = {
     this._lastDropKey = key;
     this._lastDropAt = now;
     if (this.focusedBlockId != null) this.exitBlockMode(cx);
+    this.promptSelAnchor = null;
+    this.promptDrag = null;
     this.histOpen = false;
     this.filesOpen = false;
     this.localSuggestions = [];

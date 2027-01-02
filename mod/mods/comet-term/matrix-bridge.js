@@ -169,29 +169,17 @@ export const matrixBridgeMethods = {
       d.moved = true;
       if (!d.staging) {
         d.staging = true;
-        const safeName = d.name;
         const body = `#!/usr/bin/env bash\n${d.cmd.trim()}\n`;
-        const fromX = d.startX, fromY = d.startY, bid = d.b.id;
-        cx.spawn(async c => {
-          const sh = 'dir="${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/comet-shell}"; dir="${dir:-/tmp/comet-shell-$(id -u)}"; mkdir -p "$dir" && chmod 0700 "$dir"; umask 077; out="$dir/drag-block-$1.sh"; printf "%s" "$2" > "$out" && chmod 0700 "$out" && printf "%s" "$out"';
-          const r = await exec("bash", ["-c", sh, "_", String(bid), body], { timeout: 2500 });
-          if (!this.alive || !this.blockDrag || this.blockDrag.b.id !== bid) return;
-          if (r?.code === 0 && r.stdout?.trim()) {
-            const path = r.stdout.trim();
-            this.blockDrag.path = path;
-            try {
-              setShared(MATRIX_DRAG_KEY, {
-                path,
-                name: safeName,
-                at: Date.now(),
-                fromX,
-                fromY,
-                source: "comet-block",
-              });
-            } catch (_) {}
-            c.notify();
-          }
-        });
+        try {
+          setShared(MATRIX_DRAG_KEY, {
+            body,
+            name: d.name,
+            at: Date.now(),
+            fromX: d.startX,
+            fromY: d.startY,
+            source: "comet-block",
+          });
+        } catch (_) {}
       }
       cx.notify();
     }
@@ -274,23 +262,11 @@ export const matrixBridgeMethods = {
                   this.focusSelf(c);
                 } else {
                   // Clear stale saved view snapshot for `bid` on origin tab and focus when user switches back
-                  const dv = this.drafts[tid]?.view;
-                  if (dv) {
-                    if (Array.isArray(dv.diffs)) {
-                      dv.diffs = dv.diffs.filter(x => Number(x) !== bid);
-                      if (!dv.diffs.length) delete dv.diffs;
-                    }
-                    if (dv.filters && Object.prototype.hasOwnProperty.call(dv.filters, bid)) {
-                      delete dv.filters[bid];
-                      if (!Object.keys(dv.filters).length) delete dv.filters;
-                    }
-                    if (dv.cursors && Object.prototype.hasOwnProperty.call(dv.cursors, bid)) {
-                      delete dv.cursors[bid];
-                      if (!Object.keys(dv.cursors).length) delete dv.cursors;
-                    }
-                    dv.focusedBlockId = bid;
+                  this.pruneDraftBlockView(tid, bid);
+                  if (this.drafts[tid]) {
+                    this.drafts[tid].view = { ...(this.drafts[tid].view ?? {}), focusedBlockId: bid };
                   }
-                  this.pendingFocusBlock = { tid, bid, jumpBottom: true };
+                  this.pendingFocusBlock = { tid, bid, jumpBottom: true, flash: `stage ${newStage}/${totalStages} · H/L` };
                 }
               } else if (this.lastTerm === tid) {
                 this.flashBlock(bid, ans?.message || res?.stderr?.trim() || "stage failed", c);
@@ -314,15 +290,16 @@ export const matrixBridgeMethods = {
     const originTid = msg.terminal || tgt.terminal || this.lastTerm || "";
     const curTid = tgt.terminal || this.lastTerm || "";
     if (originTid && curTid && originTid !== curTid) {
-      // Tab selection hasn't settled onto originTid yet — store into originTid's draft so we never overwrite another tab's prompt
+      // Tab selection hasn't settled onto originTid yet — never overwrite another tab's prompt.
       const prevView = this.drafts[originTid]?.view;
-      if (bash) {
-        this.drafts[originTid] = { input: bash, cursor: bash.length, ...(prevView ? { view: prevView } : {}) };
-      }
       if (msg.runNow && bash) {
+        if (prevView) this.drafts[originTid] = { input: "", cursor: 0, view: prevView };
+        else delete this.drafts[originTid];
         exec(coreBin(), ["exec", "--terminal", originTid, "--text", bash], { timeout: 3000 })
           .then(() => this.nudge())
           .catch(() => {});
+      } else if (bash) {
+        this.drafts[originTid] = { input: bash, cursor: bash.length, ...(prevView ? { view: prevView } : {}) };
       }
       cx?.notify?.();
       return;
@@ -330,6 +307,8 @@ export const matrixBridgeMethods = {
 
     if (bash) {
       this.pushUndo();
+      this.promptSelAnchor = null;
+      this.promptDrag = null;
       this.input = bash;
       this.cursor = bash.length;
       this.pendingComplete = null;
@@ -344,11 +323,7 @@ export const matrixBridgeMethods = {
     this.focusedBlockId = null;
     this.blockVisual = null;
     this.focusSelf(cx);
-    cx?.timer?.after?.(45, c2 => {
-      if (this.alive && this.lastMode === "blocks" && !this.lastMatrixOpen && !shared(MATRIX_OPEN_KEY) && !shared("matrix.nvim.state") && !shared("matrix.runpty.state") && !this.isNavigating() && !this.sidebarHasFocus()) {
-        this.focusSelf(c2);
-      }
-    });
+    this.scheduleFocus(cx, 45, "blocks");
     if (msg.runNow && bash) {
       this.runCommand(bash, cxRun || cx);
     }

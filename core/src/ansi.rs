@@ -31,10 +31,27 @@ pub struct StyledLine {
     pub spans: Vec<Span>,
 }
 
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Color {
+    Ansi16(u8),
+    Ansi256(u8),
+    Rgb(u8, u8, u8),
+}
+
+impl Color {
+    fn to_hex(self) -> String {
+        match self {
+            Color::Ansi16(idx) => ansi16_hex(idx as u16).to_string(),
+            Color::Ansi256(idx) => ansi256_hex(idx),
+            Color::Rgb(r, g, b) => format!("#{:02x}{:02x}{:02x}", r, g, b),
+        }
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Style {
-    fg: Option<String>,
-    bg: Option<String>,
+    fg: Option<Color>,
+    bg: Option<Color>,
     bold: bool,
     dim: bool,
     italic: bool,
@@ -45,42 +62,46 @@ impl Style {
         *self = Style::default();
     }
 
+    fn set_color(&mut self, is_fg: bool, c: Option<Color>) {
+        if is_fg {
+            self.fg = c;
+        } else {
+            self.bg = c;
+        }
+    }
+
     fn apply_sgr(&mut self, params: &str) {
         if params.is_empty() {
             self.reset();
             return;
         }
-        let parts: Vec<&str> = params.split(';').collect();
-        let mut i = 0;
-        while i < parts.len() {
-            let part = parts[i];
+        let mut iter = params.split(';');
+        while let Some(part) = iter.next() {
             if part.contains(':') {
-                let subs: Vec<Option<u16>> = part
-                    .split(':')
-                    .map(|s| if s.is_empty() { None } else { s.parse::<u16>().ok() })
-                    .collect();
-                match subs.first().copied().flatten() {
+                let mut subs = part.split(':').map(|s| if s.is_empty() { None } else { s.parse::<u16>().ok() });
+                let s0 = subs.next().flatten();
+                match s0 {
                     Some(c @ (38 | 48)) => {
                         let is_fg = c == 38;
-                        match subs.get(1).copied().flatten() {
+                        match subs.next().flatten() {
                             Some(5) => {
-                                if let Some(idx) = subs.get(2).copied().flatten().filter(|&v| v <= 255) {
-                                    let hex = ansi256_hex(idx as u8);
-                                    if is_fg { self.fg = Some(hex); } else { self.bg = Some(hex); }
+                                if let Some(idx) = subs.next().flatten().filter(|&v| v <= 255) {
+                                    self.set_color(is_fg, Some(Color::Ansi256(idx as u8)));
                                 }
                             }
                             Some(2) => {
-                                // ITU T.416 supports 38:2:CS:R:G:B (5+ parts) and 38:2:R:G:B (4 parts)
-                                let rgb = if subs.len() >= 6 {
-                                    (subs[3], subs[4], subs[5])
-                                } else if subs.len() == 5 {
-                                    (subs[2], subs[3], subs[4])
-                                } else {
-                                    (None, None, None)
+                                // ITU T.416 supports 38:2:CS:R:G:B (6+ parts) and 38:2:R:G:B (5 parts)
+                                let a = subs.next();
+                                let b = subs.next();
+                                let c_ = subs.next();
+                                let d = subs.next();
+                                let rgb = match (a, b, c_, d) {
+                                    (Some(_), Some(r), Some(g), Some(bl)) => (r, g, bl),
+                                    (Some(r), Some(g), Some(bl), None) => (r, g, bl),
+                                    _ => (None, None, None),
                                 };
-                                if let (Some(r), Some(g), Some(b)) = rgb {
-                                    let hex = format!("#{:02x}{:02x}{:02x}", r.min(255), g.min(255), b.min(255));
-                                    if is_fg { self.fg = Some(hex); } else { self.bg = Some(hex); }
+                                if let (Some(r), Some(g), Some(bl)) = rgb {
+                                    self.set_color(is_fg, Some(Color::Rgb(r.min(255) as u8, g.min(255) as u8, bl.min(255) as u8)));
                                 }
                             }
                             _ => {}
@@ -90,7 +111,6 @@ impl Style {
                         // Ignore underline style (4:3), underline color (58:...), etc. without resetting.
                     }
                 }
-                i += 1;
                 continue;
             }
             let code = if part.is_empty() {
@@ -98,7 +118,6 @@ impl Style {
             } else if let Ok(v) = part.parse::<u16>() {
                 v
             } else {
-                i += 1;
                 continue;
             };
             match code {
@@ -111,36 +130,30 @@ impl Style {
                     self.dim = false;
                 }
                 23 => self.italic = false,
-                30..=37 => self.fg = Some(ansi16_hex(code - 30).to_string()),
+                30..=37 => self.fg = Some(Color::Ansi16((code - 30) as u8)),
                 39 => self.fg = None,
-                90..=97 => self.fg = Some(ansi16_hex(code - 90 + 8).to_string()),
-                40..=47 => self.bg = Some(ansi16_hex(code - 40).to_string()),
+                90..=97 => self.fg = Some(Color::Ansi16((code - 90 + 8) as u8)),
+                40..=47 => self.bg = Some(Color::Ansi16((code - 40) as u8)),
                 49 => self.bg = None,
-                100..=107 => self.bg = Some(ansi16_hex(code - 100 + 8).to_string()),
+                100..=107 => self.bg = Some(Color::Ansi16((code - 100 + 8) as u8)),
                 38 | 48 => {
                     let is_fg = code == 38;
-                    let sub = parts.get(i + 1).and_then(|s| s.parse::<u16>().ok());
+                    let sub = iter.next().and_then(|s| s.parse::<u16>().ok());
                     if sub == Some(5) {
-                        if let Some(idx) = parts.get(i + 2).and_then(|s| s.parse::<u16>().ok()).filter(|&v| v <= 255) {
-                            let hex = ansi256_hex(idx as u8);
-                            if is_fg { self.fg = Some(hex); } else { self.bg = Some(hex); }
+                        if let Some(idx) = iter.next().and_then(|s| s.parse::<u16>().ok()).filter(|&v| v <= 255) {
+                            self.set_color(is_fg, Some(Color::Ansi256(idx as u8)));
                         }
-                        i += 2;
                     } else if sub == Some(2) {
-                        if let (Some(r), Some(g), Some(b)) = (
-                            parts.get(i + 2).and_then(|s| s.parse::<u16>().ok()),
-                            parts.get(i + 3).and_then(|s| s.parse::<u16>().ok()),
-                            parts.get(i + 4).and_then(|s| s.parse::<u16>().ok()),
-                        ) {
-                            let hex = format!("#{:02x}{:02x}{:02x}", r.min(255), g.min(255), b.min(255));
-                            if is_fg { self.fg = Some(hex); } else { self.bg = Some(hex); }
+                        let r = iter.next().and_then(|s| s.parse::<u16>().ok());
+                        let g = iter.next().and_then(|s| s.parse::<u16>().ok());
+                        let b = iter.next().and_then(|s| s.parse::<u16>().ok());
+                        if let (Some(r), Some(g), Some(b)) = (r, g, b) {
+                            self.set_color(is_fg, Some(Color::Rgb(r.min(255) as u8, g.min(255) as u8, b.min(255) as u8)));
                         }
-                        i += 4;
                     }
                 }
                 _ => {}
             }
-            i += 1;
         }
     }
 }
@@ -183,26 +196,22 @@ fn ansi256_hex(idx: u8) -> String {
     format!("#{:02x}{:02x}{:02x}", gray, gray, gray)
 }
 
-fn push_char(spans: &mut Vec<Span>, len: &mut usize, style: &Style, ch: char) {
+fn push_char(spans: &mut Vec<Span>, last_style: &mut Option<Style>, len: &mut usize, style: &Style, ch: char) {
     if *len >= MAX_LINE_CHARS {
         return;
     }
     *len += 1;
-    if let Some(last) = spans.last_mut() {
-        if last.fg == style.fg
-            && last.bg == style.bg
-            && last.bold == style.bold
-            && last.dim == style.dim
-            && last.italic == style.italic
-        {
+    if *last_style == Some(*style) {
+        if let Some(last) = spans.last_mut() {
             last.text.push(ch);
             return;
         }
     }
+    *last_style = Some(*style);
     spans.push(Span {
         text: ch.to_string(),
-        fg: style.fg.clone(),
-        bg: style.bg.clone(),
+        fg: style.fg.map(Color::to_hex),
+        bg: style.bg.map(Color::to_hex),
         bold: style.bold,
         dim: style.dim,
         italic: style.italic,
@@ -228,7 +237,7 @@ pub fn safe_tail_drop_len(buf: &[u8], min_drop: usize) -> usize {
     if drop == 0 || drop == len {
         return drop;
     }
-    let search_end = (drop + 4096).min(len);
+    let search_end = drop.saturating_add(4096).min(len);
     if let Some(off) = buf[drop..search_end].iter().position(|&b| b == b'\n') {
         let next_line = drop + off + 1;
         if next_line < len {
@@ -327,7 +336,10 @@ impl AnsiScanner {
                     self.st = ScanState::Csi;
                     self.csi.clear();
                 }
-                ']' => self.st = ScanState::Osc,
+                ']' => {
+                    self.st = ScanState::Osc;
+                    self.str_seq_len = 0;
+                }
                 // DCS (`P`), SOS (`X`), PM (`^`), APC (`_`) — skip until ST (`ESC \`)
                 'P' | 'X' | '^' | '_' => {
                     self.st = ScanState::StringSeq;
@@ -355,10 +367,14 @@ impl AnsiScanner {
                 }
             }
             ScanState::Osc => {
+                self.str_seq_len += 1;
                 if ch == '\x07' {
                     self.st = ScanState::Ground;
                 } else if ch == '\x1b' {
                     self.st = ScanState::OscEsc;
+                } else if self.str_seq_len > 65_536 {
+                    // Safety cap so an unterminated OSC in binary output cannot swallow all remaining output
+                    self.st = ScanState::Ground;
                 }
             }
             ScanState::OscEsc => {
@@ -568,6 +584,7 @@ pub fn parse_ansi_counted(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, boo
         total_lines: usize,
         pending_empty: usize,
         cur: Vec<Span>,
+        cur_style: Option<Style>,
         cur_len: usize,
     }
     impl TailSink {
@@ -601,18 +618,20 @@ pub fn parse_ansi_counted(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, boo
     impl AnsiSink for TailSink {
         fn on_clear_line(&mut self) {
             self.cur.clear();
+            self.cur_style = None;
             self.cur_len = 0;
         }
         fn on_tab(&mut self, style: &Style) {
             for _ in 0..4 {
-                push_char(&mut self.cur, &mut self.cur_len, style, ' ');
+                push_char(&mut self.cur, &mut self.cur_style, &mut self.cur_len, style, ' ');
             }
         }
         fn on_char(&mut self, ch: char, style: &Style) {
-            push_char(&mut self.cur, &mut self.cur_len, style, ch);
+            push_char(&mut self.cur, &mut self.cur_style, &mut self.cur_len, style, ch);
         }
         fn on_newline(&mut self, _byte_pos: u64, _style: &Style) -> std::io::Result<bool> {
             let spans = std::mem::take(&mut self.cur);
+            self.cur_style = None;
             self.cur_len = 0;
             self.push_line(spans);
             Ok(true)
@@ -620,6 +639,7 @@ pub fn parse_ansi_counted(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, boo
         fn on_eof(&mut self, _style: &Style) -> std::io::Result<()> {
             if !self.cur.is_empty() {
                 let spans = std::mem::take(&mut self.cur);
+                self.cur_style = None;
                 self.push_line(spans);
             }
             Ok(())
@@ -632,6 +652,7 @@ pub fn parse_ansi_counted(raw: &[u8], max_lines: usize) -> (Vec<StyledLine>, boo
         total_lines: 0,
         pending_empty: 0,
         cur: Vec::new(),
+        cur_style: None,
         cur_len: 0,
     };
     let _ = AnsiScanner::new(Style::default(), true).scan_slice(raw, &mut sink);
@@ -685,7 +706,7 @@ pub fn build_line_index<R: std::io::Read>(reader: R) -> std::io::Result<SpoolLin
                     self.checkpoints.push(StyleCheckpoint {
                         line: self.total_lines,
                         byte_offset: byte_pos,
-                        style: style.clone(),
+                        style: *style,
                     });
                     self.last_cp_line = self.total_lines;
                 }
@@ -740,6 +761,7 @@ pub fn parse_ansi_slice_from_checkpoint<R: std::io::Read>(
         known_total: Option<usize>,
         out: Vec<StyledLine>,
         cur: Vec<Span>,
+        cur_style: Option<Style>,
         cur_len: usize,
         line_has_visible: bool,
         total_lines: usize,
@@ -772,6 +794,7 @@ pub fn parse_ansi_slice_from_checkpoint<R: std::io::Read>(
     impl AnsiSink for SliceSink {
         fn on_clear_line(&mut self) {
             self.cur.clear();
+            self.cur_style = None;
             self.cur_len = 0;
             self.line_has_visible = false;
         }
@@ -780,7 +803,7 @@ pub fn parse_ansi_slice_from_checkpoint<R: std::io::Read>(
             let idx = self.total_lines.saturating_add(self.pending_empty);
             if idx >= self.offset && idx < self.end {
                 for _ in 0..4 {
-                    push_char(&mut self.cur, &mut self.cur_len, style, ' ');
+                    push_char(&mut self.cur, &mut self.cur_style, &mut self.cur_len, style, ' ');
                 }
             }
         }
@@ -788,11 +811,12 @@ pub fn parse_ansi_slice_from_checkpoint<R: std::io::Read>(
             self.line_has_visible = true;
             let idx = self.total_lines.saturating_add(self.pending_empty);
             if idx >= self.offset && idx < self.end {
-                push_char(&mut self.cur, &mut self.cur_len, style, ch);
+                push_char(&mut self.cur, &mut self.cur_style, &mut self.cur_len, style, ch);
             }
         }
         fn on_newline(&mut self, _byte_pos: u64, _style: &Style) -> std::io::Result<bool> {
             let spans = std::mem::take(&mut self.cur);
+            self.cur_style = None;
             self.cur_len = 0;
             let has_vis = self.line_has_visible;
             self.line_has_visible = false;
@@ -817,6 +841,7 @@ pub fn parse_ansi_slice_from_checkpoint<R: std::io::Read>(
         fn on_eof(&mut self, _style: &Style) -> std::io::Result<()> {
             if self.line_has_visible {
                 let spans = std::mem::take(&mut self.cur);
+                self.cur_style = None;
                 self.emit_line(true, spans);
             }
             Ok(())
@@ -829,6 +854,7 @@ pub fn parse_ansi_slice_from_checkpoint<R: std::io::Read>(
         known_total,
         out: Vec::with_capacity(limit.min(512)),
         cur: Vec::new(),
+        cur_style: None,
         cur_len: 0,
         line_has_visible: false,
         total_lines: start_line,
@@ -1060,7 +1086,7 @@ mod tests {
             let (win, wt) = parse_ansi_slice_from_checkpoint(
                 Cursor::new(&raw[cp.byte_offset as usize..]),
                 cp.line,
-                cp.style.clone(),
+                cp.style,
                 off,
                 25,
                 Some(idx.total_lines),
@@ -1163,5 +1189,17 @@ mod tests {
         let big = vec![b'x'; 1024 * 1024 + 64];
         let res = strip_ansi_stream(big.as_slice(), FailWriter);
         assert!(res.is_err(), "flush_if_huge write failure must propagate from strip_ansi_stream");
+    }
+
+    #[test]
+    fn unterminated_osc_is_capped_and_recovers_output() {
+        let mut raw = b"\x1b]999;".to_vec();
+        raw.extend(std::iter::repeat_n(b'a', 66_000));
+        raw.extend_from_slice(b"\nrecovered line\n");
+        let (lines, _) = parse_ansi(&raw, 10);
+        assert!(
+            lines.iter().any(|l| l.spans.iter().any(|s| s.text.contains("recovered line"))),
+            "unterminated OSC must bail out after 65536 chars and recover subsequent lines: {lines:?}"
+        );
     }
 }

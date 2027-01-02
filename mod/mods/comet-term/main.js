@@ -6,7 +6,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, exec, focused, panes, spaces, terminals, nextCommand, window as hostWindow, checking } from "herdr";
-import { BG, HEADER_BG, HEADER_LINE, FG, MUTED, DIM, WHITE, AMBER, CYAN, GREEN, RED, ICON, BLOCK_PAD_L, BLOCK_PAD_R, BLOCK_GAP, WINDOW_SIZE, MAX_LINE_WINDOWS, COMET_TERM_BAR, COMET_TERM_ACTIVE, KEY_CONTEXT, NAV_SPACE_KEY, MATRIX_OPEN_KEY, MATRIX_DONE_KEY, MATRIX_BAR_KEY, MATRIX_TERM_BLOCKS_KEY, FILES_BAR_KEY, RIFT_BAR_KEY, KB_TOOK_KEY, KEYS_BOUND_KEY, MAX_DRAFTS, BINDINGS, col, alpha, mix, coreBin, isClassicTerminal, uiZoom, fontMetrics, pill, iconBtn } from "./theme.js";
+import { BG, HEADER_BG, HEADER_LINE, FG, MUTED, DIM, WHITE, AMBER, CYAN, GREEN, RED, ICON, BLOCK_PAD_L, BLOCK_PAD_R, BLOCK_GAP, WINDOW_SIZE, MAX_LINE_WINDOWS, COMET_TERM_BAR, COMET_TERM_ACTIVE, KEY_CONTEXT, NAV_SPACE_KEY, MATRIX_OPEN_KEY, MATRIX_DONE_KEY, MATRIX_BAR_KEY, MATRIX_TERM_BLOCKS_KEY, FILES_BAR_KEY, RIFT_BAR_KEY, SIDE_KB_KEY, KB_TOOK_KEY, KEYS_BOUND_KEY, MAX_DRAFTS, BINDINGS, col, alpha, mix, coreBin, isClassicTerminal, uiZoom, fontMetrics, iconBtn } from "./theme.js";
 import { decodeB64UrlUtf8, syntheticKeyEvent, promptBoxHeight, isBlockTruncated, measureBlock, suggestColsFor, suggestPanelHeight, historyPanelHeight } from "./helpers.js";
 import { BlockStateStore } from "./block-state.js";
 import { viPromptMethods } from "./vi-prompt.js";
@@ -24,6 +24,7 @@ export default class CometTerm extends View {
     this.expandedBlockId = null;
     this.pendingEnsureLine = null;
     this.pendingFocusBlock = null;
+    this.pendingPromptEdit = null;
     this.blockVisual = null;
     this.filterEdit = null;
     this.pipeEdit = null;
@@ -69,11 +70,15 @@ export default class CometTerm extends View {
     this.drafts = {};
     this.input = "";
     this.cursor = 0;
+    this.promptSelAnchor = null;
+    this.promptDrag = null;
     this.viMode = "insert"; // "insert" | "normal"
     this.viOp = null;       // null | "d" | "c" | "y" | "f" | "F" | "t" | "T" | "r" | "di" | "da" | "ci" | "ca" | "yi" | "ya"
     this.viReg = "";
     this.undoStack = [];
     this.promptScrollLine = 0;
+    this._lastPromptCursor = 0;
+    this._lastPromptLen = 0;
     this.ctrlXPending = 0;
     this.promptEditGen = 0;
 
@@ -114,14 +119,16 @@ export default class CometTerm extends View {
     this.matrixStages = new Map();
     this.keysBound = false;
     this._lastHintJson = "null";
+    this._lastHintSig = "";
     this._lastActive = false;
+    this._checkTimer = null;
 
     this.handle = cx.focus_handle();
     this.bindKeys(cx);
 
     if (!checking()) {
       cx.timer.after(10, c => this.checkTarget(c));
-      cx.timer.every(80, c => this.checkTarget(c));
+      this._checkTimer = cx.timer.every(80, c => this.checkTarget(c));
       if (typeof nextCommand === "function") {
         cx.spawn(async c => {
           while (this.alive) {
@@ -130,11 +137,12 @@ export default class CometTerm extends View {
             if (cmd === "focus") {
               if (this.lastMode === "blocks") {
                 if (!this.isNavigating()) {
+                  this.bindKeys(c);
                   this.handle.focus();
                   this.syncHintBar();
                   c.notify();
                 }
-              } else {
+              } else if (this.lastMode === "tui" || this.lastMode === "agent") {
                 try { run("pane.go", { direction: "down" }); } catch (_) {}
               }
             } else if (cmd.startsWith("ipc:")) {
@@ -175,49 +183,38 @@ export default class CometTerm extends View {
       if (msg.tab) {
         try { run("tab.select", { id: msg.tab }); } catch (_) {}
       }
-      if (msg.changed && Number.isFinite(bid) && this.drafts[originTid]?.view) {
-        const v = this.drafts[originTid].view;
-        if (Array.isArray(v.diffs)) {
-          v.diffs = v.diffs.filter(x => Number(x) !== bid);
-          if (!v.diffs.length) delete v.diffs;
-        }
-        if (v.filters && Object.prototype.hasOwnProperty.call(v.filters, bid)) {
-          delete v.filters[bid];
-          if (!Object.keys(v.filters).length) delete v.filters;
-        }
-        if (v.cursors && Object.prototype.hasOwnProperty.call(v.cursors, bid)) {
-          delete v.cursors[bid];
-          if (!Object.keys(v.cursors).length) delete v.cursors;
-        }
-        if (!Object.keys(v).length) {
-          delete this.drafts[originTid].view;
-          if (!this.drafts[originTid].input) delete this.drafts[originTid];
-        }
+      if (msg.changed && Number.isFinite(bid)) {
+        this.pruneDraftBlockView(originTid, bid);
       }
       this.checkTarget(c);
-      if (msg.changed && Number.isFinite(bid)) {
-        this.bstate.onStageChanged(bid);
-        this.blockVisual = null;
-        this.nudge();
-      }
       const editFlash = msg.changed
         ? `saved edit (+${msg.added ?? 0} -${msg.removed ?? 0}) · ${msg.stage ?? 0}/${msg.total ?? 0}`
         : (msg.error ? String(msg.error) : null);
-      if (Number.isFinite(bid)) {
+      if (this.lastTerm === originTid && Number.isFinite(bid)) {
+        if (msg.changed) {
+          this.bstate.onStageChanged(bid);
+          this.pruneMatrixStages(originTid, bid, Number(msg.stage || 1));
+          this.blockVisual = null;
+          this.nudge();
+        }
         const jumpBottom = Boolean(msg.changed);
-        this.pendingFocusBlock = { tid: originTid, bid, jumpBottom };
-        if (this.lastTerm === originTid && this.frame?.blocks?.some(x => x.id === bid)) {
+        if (this.frame?.blocks?.some(x => x.id === bid)) {
           this.pendingFocusBlock = null;
           this.focusedBlockId = bid;
           this.clampBlockCursor(bid, jumpBottom);
           this.ensureBlockVisible(bid);
           if (!jumpBottom) this.pendingEnsureLine = bid;
           this.syncHintBar();
+          if (editFlash) this.flashBlock(bid, editFlash, cxShim);
+        } else {
+          this.pendingFocusBlock = { tid: originTid, bid, jumpBottom, flash: editFlash };
         }
-        if (editFlash) this.flashBlock(bid, editFlash, cxShim);
+      } else if (Number.isFinite(bid)) {
+        if (msg.changed) this.pruneMatrixStages(originTid, bid, Number(msg.stage || 1));
+        this.pendingFocusBlock = { tid: originTid, bid, jumpBottom: Boolean(msg.changed), flash: editFlash };
       }
       this.nudge();
-      this.focusSelf(c);
+      if (this.lastTerm === originTid) this.focusSelf(c);
       return;
     }
     if (msg.op === "prompt-edit-done") {
@@ -231,21 +228,14 @@ export default class CometTerm extends View {
         // Sync target BEFORE updating `this.drafts[originTid]` so switching back
         // from the editor tab loads the pre-editor draft first and preserves undo.
         this.checkTarget(c);
-        const prevView = this.drafts[originTid]?.view;
-        if (clean || prevView) {
-          this.drafts[originTid] = {
-            input: clean,
-            cursor: clean.length,
-            ...(prevView ? { view: prevView } : {}),
-          };
-        } else {
-          delete this.drafts[originTid];
-        }
         if (this.lastTerm === originTid) {
+          this.pendingPromptEdit = null;
           if (clean !== this.input) {
             this.pushUndo();
             this.input = clean;
             this.cursor = clean.length;
+            this.promptSelAnchor = null;
+            this.promptDrag = null;
             this.localSuggestions = [];
             this.localSuggestIdx = null;
             this.upIdx = -1;
@@ -253,6 +243,9 @@ export default class CometTerm extends View {
           this.viMode = "insert";
           this.viOp = null;
           this.focusSelf(c);
+        } else {
+          // Tab switch hasn't settled onto originTid yet — defer so loadDraft preserves pre-editor undo!
+          this.pendingPromptEdit = { tid: originTid, text: clean };
         }
       };
       if (typeof msg.file === "string" && msg.file) {
@@ -311,6 +304,8 @@ export default class CometTerm extends View {
 
   close() {
     this.alive = false;
+    try { this._checkTimer?.cancel?.(); } catch (_) {}
+    this._checkTimer = null;
     this.switchGen++;
     this.promptEditGen++;
     this.polling = false;
@@ -324,6 +319,7 @@ export default class CometTerm extends View {
     this.expandedBlockId = null;
     this.pendingEnsureLine = null;
     this.pendingFocusBlock = null;
+    this.pendingPromptEdit = null;
     this.blockVisual = null;
     this.filterEdit = null;
     this.pipeEdit = null;
@@ -353,10 +349,50 @@ export default class CometTerm extends View {
     try { this.handle?.release?.(); } catch (_) {}
   }
 
-  currentTarget() {
+  pruneDraftBlockView(tid, bid) {
+    const v = tid && this.drafts[tid]?.view;
+    if (!v || !Number.isFinite(bid)) return;
+    if (Array.isArray(v.diffs)) {
+      v.diffs = v.diffs.filter(x => Number(x) !== bid);
+      if (!v.diffs.length) delete v.diffs;
+    }
+    if (v.filters && Object.prototype.hasOwnProperty.call(v.filters, bid)) {
+      delete v.filters[bid];
+      if (!Object.keys(v.filters).length) delete v.filters;
+    }
+    if (v.cursors && Object.prototype.hasOwnProperty.call(v.cursors, bid)) {
+      delete v.cursors[bid];
+      if (!Object.keys(v.cursors).length) delete v.cursors;
+    }
+    if (!Object.keys(v).length) {
+      delete this.drafts[tid].view;
+      if (!this.drafts[tid].input) delete this.drafts[tid];
+    }
+  }
+
+  scheduleFocus(cx, delayMs = 45, expectMode = "blocks") {
+    cx?.timer?.after?.(delayMs, c => {
+      if (
+        !this.alive
+        || this.lastMode !== expectMode
+        || this.isNavigating()
+        || this.sidebarHasFocus()
+        || shared("matrix.nvim.state")
+        || shared("matrix.runpty.state")
+      ) return;
+      if (expectMode === "matrix") {
+        try { run("matrix.focus", {}); } catch (_) {}
+      } else if (!this.lastMatrixOpen && !shared(MATRIX_OPEN_KEY)) {
+        this.focusSelf(c);
+      }
+    });
+  }
+
+  currentTarget(cachedSpaces = null) {
     const f = focused();
     const ps = panes();
-    const sp = spaces().find(s => s.active) ?? null;
+    const allSp = cachedSpaces ?? spaces();
+    const sp = allSp.find(s => s.active) ?? null;
     const activeTab = sp?.tabs?.find(t => t.active) ?? null;
     const tabPanes = activeTab ? ps.filter(x => x.tab === activeTab.id) : [];
     const isSplit = tabPanes.length > 1;
@@ -443,6 +479,8 @@ export default class CometTerm extends View {
     this.viOp = null;
     this.undoStack = [];
     this.promptScrollLine = 0;
+    this._lastPromptCursor = 0;
+    this._lastPromptLen = 0;
     this.ctrlXPending = 0;
     this.upIdx = -1;
     this.savedDraft = "";
@@ -468,8 +506,23 @@ export default class CometTerm extends View {
     this.blockFlash = null;
     this.hoveredSb = null;
     this.sbDrag = null;
+    this.blockDrag = null;
+    this.promptSelAnchor = null;
+    this.promptDrag = null;
+    this.outSel = null;
+    this._lastPromptCursor = this.cursor;
+    this._lastPromptLen = this.input.length;
     this.fileDragOver = false;
     this.dropNotice = null;
+    if (this.pendingPromptEdit && this.pendingPromptEdit.tid === tid) {
+      const clean = this.pendingPromptEdit.text;
+      this.pendingPromptEdit = null;
+      if (clean !== this.input) {
+        this.pushUndo();
+        this.input = clean;
+        this.cursor = clean.length;
+      }
+    }
   }
 
   isNavigating() {
@@ -479,11 +532,15 @@ export default class CometTerm extends View {
 
   sidebarTookRecently() {
     const took = shared(KB_TOOK_KEY);
-    return Boolean(took && typeof took.n === "number" && Date.now() - (Number(took.at) || 0) < 350);
+    return Boolean(
+      took
+      && (typeof took.n === "number" || (typeof took.n === "string" && took.n !== "matrixN"))
+      && Date.now() - (Number(took.at) || 0) < 350
+    );
   }
 
   sidebarHasFocus() {
-    if (shared(FILES_BAR_KEY) || shared(RIFT_BAR_KEY)) return true;
+    if (shared(FILES_BAR_KEY) || shared(RIFT_BAR_KEY) || shared(SIDE_KB_KEY)) return true;
     return this.sidebarTookRecently();
   }
 
@@ -655,6 +712,30 @@ export default class CometTerm extends View {
       this._lastActive = active;
       try { setShared(COMET_TERM_ACTIVE, active); } catch (_) {}
     }
+    const focusedNow = active && Boolean(this.handle?.is_focused?.());
+    let sig = focusedNow ? "1" : "0";
+    if (focusedNow) {
+      const fb = this.focusedBlockId != null ? this.blockById(this.focusedBlockId) : null;
+      const ctrlX = Boolean(this.ctrlXPending && Date.now() - this.ctrlXPending < 1200);
+      sig = [
+        this.histOpen ? 1 : 0,
+        this.filesOpen ? 1 : 0,
+        this.localSuggestions.length > 0 ? 1 : 0,
+        this.pipeEdit ? 1 : 0,
+        this.filterEdit ? 1 : 0,
+        this.focusedBlockId ?? "",
+        this.expandedBlockId === this.focusedBlockId ? 1 : 0,
+        this.blockVisual?.blockId === this.focusedBlockId ? 1 : 0,
+        this.focusedBlockId != null && this.bstate.getFilter(this.focusedBlockId) ? 1 : 0,
+        (fb?.pipe_total || 0) > 0 ? 1 : 0,
+        (fb?.pipe_stage || 0) > 0 ? 1 : 0,
+        ctrlX ? 1 : 0,
+        this.viMode,
+        this.ghostSuggestion() ? 1 : 0,
+      ].join(":");
+    }
+    if (sig === this._lastHintSig) return;
+    this._lastHintSig = sig;
     const next = this.hintBarState();
     const nextJson = JSON.stringify(next);
     if (nextJson !== this._lastHintJson) {
@@ -665,6 +746,7 @@ export default class CometTerm extends View {
 
   dropHintBar() {
     this._lastHintJson = "null";
+    this._lastHintSig = "";
     this._lastActive = false;
     try {
       if (shared(COMET_TERM_BAR)) setShared(COMET_TERM_BAR, null);
@@ -682,14 +764,11 @@ export default class CometTerm extends View {
       this.wasNavigating = true;
     } else if (this.wasNavigating) {
       this.wasNavigating = false;
-      cx?.timer?.after?.(45, c => {
-        if (this.alive && this.lastMode === "blocks" && !this.isNavigating() && !this.sidebarHasFocus() && !shared(MATRIX_OPEN_KEY) && !shared("matrix.nvim.state") && !shared("matrix.runpty.state") && !this.handle?.is_focused?.()) {
-          this.focusSelf(c);
-        }
-      });
+      this.scheduleFocus(cx, 45, "blocks");
     }
 
-    const tgt = this.currentTarget();
+    const allSpaces = spaces();
+    const tgt = this.currentTarget(allSpaces);
     const mDone = !this.standalone ? shared(MATRIX_DONE_KEY) : null;
     if (mDone && typeof mDone === "object") {
       try { setShared(MATRIX_DONE_KEY, null); } catch (_) {}
@@ -699,7 +778,6 @@ export default class CometTerm extends View {
     if (!this.standalone) {
       const mCheck = shared(MATRIX_OPEN_KEY);
       if (mCheck && typeof mCheck === "object" && mCheck.tab) {
-        const allSpaces = spaces();
         const tabAlive = allSpaces.some(s => (s.tabs ?? []).some(t => t.id === mCheck.tab));
         if (!tabAlive && allSpaces.length > 0) {
           try { setShared(MATRIX_OPEN_KEY, null); } catch (_) {}
@@ -709,12 +787,18 @@ export default class CometTerm extends View {
       }
     }
     if (!tgt.terminal) {
+      // Save draft & stop polling dead terminal IDs immediately when switching to an empty tab
+      if (this.lastTerm) {
+        this.saveDraft(this.lastTerm);
+        this.lastTerm = null;
+      }
+      this.stopPoll();
       // Never leave ram-comet-blocks stranded visible on empty/non-terminal tabs (e.g. after cometTermBooted)
       if (!this.standalone && this.lastMode !== "empty") {
         try { run("layout.hide", { id: "ram-comet-blocks" }); } catch (_) {}
         try { run("layout.show", { id: "ram-terminals" }); } catch (_) {}
         try { run("layout.resize", { id: "ram-terminals", weight: 2 }); } catch (_) {}
-        if (this.lastMode === "matrix") {
+        if (this.lastMode === "matrix" || this.lastMode === null) {
           try { run("layout.hide", { id: "ram-matrix" }); } catch (_) {}
           try { setShared(MATRIX_BAR_KEY, null); } catch (_) {}
           this.notifyMatrixSyncVisibility();
@@ -755,11 +839,7 @@ export default class CometTerm extends View {
     this.lastMatrixOpen = matrixOpen;
 
     if (prevMatrixOpen && !matrixOpen && !termChanged) {
-      cx?.timer?.after?.(45, c2 => {
-        if (this.alive && this.lastMode === "blocks" && !this.lastMatrixOpen && !shared(MATRIX_OPEN_KEY) && !shared("matrix.nvim.state") && !shared("matrix.runpty.state") && !this.isNavigating() && !this.sidebarHasFocus()) {
-          this.focusSelf(c2);
-        }
-      });
+      this.scheduleFocus(cx, 45, "blocks");
     }
 
     if (termChanged) {
@@ -854,34 +934,26 @@ export default class CometTerm extends View {
         this.notifyMatrixSyncVisibility();
         if (!nav && !this.sidebarTookRecently()) {
           run("matrix.focus", {});
-          cx?.timer?.after?.(60, () => {
-            if (this.alive && this.lastMode === "matrix" && !this.isNavigating() && !this.sidebarHasFocus() && !shared("matrix.nvim.state") && !shared("matrix.runpty.state")) {
-              try { run("matrix.focus", {}); } catch (_) {}
-            }
-          });
+          this.scheduleFocus(cx, 60, "matrix");
         }
       } else if (want === "blocks") {
-        if (prevMode === "matrix") {
+        if (prevMode === "matrix" || prevMode === null) {
           run("layout.hide", { id: "ram-matrix" });
           try { setShared(MATRIX_BAR_KEY, null); } catch (_) {}
-          this.notifyMatrixSyncVisibility();
+          if (prevMode === "matrix") this.notifyMatrixSyncVisibility();
         }
         run("layout.show", { id: "ram-comet-blocks" });
         run("layout.resize", { id: "ram-comet-blocks", weight: 1 });
         run("layout.hide", { id: "ram-terminals" });
         if (!nav && !this.sidebarTookRecently()) {
           this.focusSelf(cx);
-          cx?.timer?.after?.(60, c => {
-            if (this.alive && this.lastMode === "blocks" && !this.isNavigating() && !this.sidebarHasFocus() && !shared(MATRIX_OPEN_KEY) && !shared("matrix.nvim.state") && !shared("matrix.runpty.state")) {
-              this.focusSelf(c);
-            }
-          });
+          this.scheduleFocus(cx, 60, "blocks");
         }
       } else if (want === "tui") {
-        if (prevMode === "matrix") {
+        if (prevMode === "matrix" || prevMode === null) {
           run("layout.hide", { id: "ram-matrix" });
           try { setShared(MATRIX_BAR_KEY, null); } catch (_) {}
-          this.notifyMatrixSyncVisibility();
+          if (prevMode === "matrix") this.notifyMatrixSyncVisibility();
         }
         if (prevMode !== "tui") {
           run("layout.hide", { id: "ram-comet-blocks" });
@@ -890,10 +962,10 @@ export default class CometTerm extends View {
           if (!nav && !target.isSplit && target.pane) run("pane.focus", { pane: target.pane });
         }
       } else {
-        if (prevMode === "matrix") {
+        if (prevMode === "matrix" || prevMode === null) {
           run("layout.hide", { id: "ram-matrix" });
           try { setShared(MATRIX_BAR_KEY, null); } catch (_) {}
-          this.notifyMatrixSyncVisibility();
+          if (prevMode === "matrix") this.notifyMatrixSyncVisibility();
         }
         run("layout.show", { id: "ram-comet-blocks" });
         run("layout.resize", { id: "ram-comet-blocks", px: 224 });
@@ -943,6 +1015,22 @@ export default class CometTerm extends View {
   }
 
   applyFrame(tgt, next, cx) {
+    // P0: Skip redundant frame replacement + GPUI re-render on unchanged idle long-poll wakeups
+    // (preserves `localFilterCache` object identity and eliminates idle CPU churn!)
+    if (
+      this.frame
+      && this.lastTerm === tgt.terminal
+      && next.seq === this.frame.seq
+      && (next.suggest_seq || 0) === (this.frame.suggest_seq || 0)
+      && next.mode === this.frame.mode
+      && next.cwd === this.frame.cwd
+      && (next.total_blocks ?? 0) === (this.frame.total_blocks ?? 0)
+      && !this.pendingFocusBlock
+      && !this.error
+    ) {
+      this.syncLayout(tgt, this.frame, cx);
+      return;
+    }
     const newCount = next.total_blocks ?? 0;
     if (newCount > this.lastBlockCount && this.scrollY < 40) {
       this.scrollY = 0;
@@ -1021,6 +1109,9 @@ export default class CometTerm extends View {
     if (this.pipeEdit && !liveIds.has(String(this.pipeEdit.blockId))) {
       this.pipeEdit = null;
     }
+    if (this.outSel && !liveIds.has(String(this.outSel.blockId))) {
+      this.outSel = null;
+    }
 
     this.frame = next;
     this.seq = next.seq ?? this.seq;
@@ -1028,13 +1119,14 @@ export default class CometTerm extends View {
     this.publishTerminalBlocks(next, tgt);
 
     if (this.pendingFocusBlock && this.pendingFocusBlock.tid === tgt.terminal && liveIds.has(String(this.pendingFocusBlock.bid))) {
-      const { bid: pbid, jumpBottom = true } = this.pendingFocusBlock;
+      const { bid: pbid, jumpBottom = true, flash = null } = this.pendingFocusBlock;
       this.pendingFocusBlock = null;
       this.focusedBlockId = pbid;
       this.clampBlockCursor(pbid, jumpBottom);
       this.ensureBlockVisible(pbid);
       if (!jumpBottom) this.pendingEnsureLine = pbid;
       this.syncHintBar();
+      if (flash) this.flashBlock(pbid, flash, cx);
     }
 
     // Keep cached sliding windows, remote filters, and active diffs synced with stage changes
@@ -1111,7 +1203,7 @@ export default class CometTerm extends View {
           "blocks",
           "--terminal", tid,
           "--after", String(immediate ? 0 : this.seq),
-          "--wait", immediate ? "0" : "2",
+          "--wait", immediate ? "0" : "10",
           "--width", String(Math.round(this.size.w)),
           "--height", String(Math.round(this.size.h)),
           "--scroll-y", "0",
@@ -1119,7 +1211,7 @@ export default class CometTerm extends View {
         if (isAgent) args.push("--agent");
 
         try {
-          const res = await exec(coreBin(), args, { timeout: 8000 });
+          const res = await exec(coreBin(), args, { timeout: 15000 });
           if (myGen !== this.switchGen || !this.alive) break;
           if (res.code === 0 && res.stdout.trim()) {
             const next = JSON.parse(res.stdout.trim());
@@ -1150,10 +1242,14 @@ export default class CometTerm extends View {
     const trimmed = String(cmdText ?? "").trim();
     this.input = "";
     this.cursor = 0;
+    this.promptSelAnchor = null;
+    this.promptDrag = null;
     this.viMode = "insert";
     this.viOp = null;
     this.undoStack = [];
     this.promptScrollLine = 0;
+    this._lastPromptCursor = 0;
+    this._lastPromptLen = 0;
     this.ctrlXPending = 0;
     this.upIdx = -1;
     this.savedDraft = "";
@@ -1209,8 +1305,9 @@ export default class CometTerm extends View {
       ? blocks.findIndex(b => b.id === this.expandedBlockId)
       : -1;
     const isExpandedView = expIdx >= 0;
-    const visInfos = blocks.map(b => this.blockVisibleLines(b));
+    const visInfos = blocks.map((b, i) => (isExpandedView && i !== expIdx) ? null : this.blockVisibleLines(b));
     const measured = blocks.map((b, i) => {
+      if (isExpandedView && i !== expIdx) return { totalH: 0, bodyH: 0, contentH: 0, refH: 0, filterH: 0, pipeH: 0 };
       const hasFlt = (this.filterEdit?.blockId === b.id) || Boolean(this.bstate.getFilter(b.id));
       const hasPipe = (this.pipeEdit?.blockId === b.id) || ((b.pipe_total || 0) > 0);
       if (isExpandedView && i === expIdx) {
@@ -1352,7 +1449,10 @@ export default class CometTerm extends View {
       .child(statusBar)
       .child(
         div().id("ct-stage").relative().w_full().flex_1().min_h(0).overflow_hidden()
-          .on_click((_e, cx) => { this.exitBlockMode(cx); })
+          .on_click((_e, cx) => {
+            if (this.outSel?.moved) return;
+            this.exitBlockMode(cx);
+          })
           .children(this.dotGrid(stageW, stageH))
           .when(isHud, el => el.child(
             div().absolute().left(BLOCK_PAD_L).right(BLOCK_PAD_R).top(14).bottom(14)

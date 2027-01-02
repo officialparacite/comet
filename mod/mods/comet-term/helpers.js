@@ -57,13 +57,19 @@ export function firstNonBlank(v) {
   return i < v.length ? i : 0;
 }
 
-export function viWordBounds(v, at, around = false) {
+export function viWordBounds(v, at, around = false, big = false) {
   if (!v.length) return [0, 0];
   let i = Math.min(at, v.length - 1);
-  const cls = charClass(v[i]);
   let s = i, e = i + 1;
-  while (s > 0 && charClass(v[s - 1]) === cls) s--;
-  while (e < v.length && charClass(v[e]) === cls) e++;
+  if (big) {
+    const sp = isSpace(v[i]);
+    while (s > 0 && isSpace(v[s - 1]) === sp) s--;
+    while (e < v.length && isSpace(v[e]) === sp) e++;
+  } else {
+    const cls = charClass(v[i]);
+    while (s > 0 && charClass(v[s - 1]) === cls) s--;
+    while (e < v.length && charClass(v[e]) === cls) e++;
+  }
   if (around) {
     if (e < v.length && isSpace(v[e])) {
       while (e < v.length && isSpace(v[e])) e++;
@@ -89,7 +95,8 @@ export function wordFwd(v, at) {
 }
 
 export function shellQuoteIfNeeded(text) {
-  if (!/[\s'"()&;$`<>|#[\]*?{}\!~]/.test(text)) return text;
+  if (!text) return "''";
+  if (!/[\s'"()&;$`<>|#[\]*?{}\\\!~]/.test(text)) return text;
   return "'" + text.replace(/'/g, "'\\''") + "'";
 }
 
@@ -346,12 +353,42 @@ export function promptBoxHeight(input, m) {
   return m.promptH + (n - 1) * promptLineH(m);
 }
 
+function prevCodePointIdx(v, at) {
+  if (at <= 0) return 0;
+  let i = at - 1;
+  if (i > 0) {
+    const lo = v.charCodeAt(i);
+    const hi = v.charCodeAt(i - 1);
+    if (lo >= 0xdc00 && lo <= 0xdfff && hi >= 0xd800 && hi <= 0xdbff) i--;
+  }
+  return i;
+}
+
+function nextCodePointIdx(v, at) {
+  if (at >= v.length) return v.length;
+  let i = at + 1;
+  if (i < v.length) {
+    const hi = v.charCodeAt(at);
+    const lo = v.charCodeAt(i);
+    if (hi >= 0xd800 && hi <= 0xdbff && lo >= 0xdc00 && lo <= 0xdfff) i++;
+  }
+  return i;
+}
+
 export function editLine(v, at, e, pasteFn, killFn = null, yankFn = null, multiLine = false) {
   const ks = e.keystroke, mod = e.modifiers ?? {};
   at = Math.max(0, Math.min(at, v.length));
   const lc = multiLine ? cursorLineCol(v, at) : null;
-  if (ks === "backspace" || ks === "ctrl-h") return at > 0 ? { value: v.slice(0, at - 1) + v.slice(at), at: at - 1 } : { value: v, at };
-  if (ks === "delete" || ks === "ctrl-d") return at < v.length ? { value: v.slice(0, at) + v.slice(at + 1), at } : { value: v, at };
+  if (ks === "backspace" || ks === "ctrl-h") {
+    if (at <= 0) return { value: v, at };
+    const p = prevCodePointIdx(v, at);
+    return { value: v.slice(0, p) + v.slice(at), at: p };
+  }
+  if (ks === "delete" || ks === "ctrl-d") {
+    if (at >= v.length) return { value: v, at };
+    const n = nextCodePointIdx(v, at);
+    return { value: v.slice(0, at) + v.slice(n), at };
+  }
   if (ks === "ctrl-w" || ks === "ctrl-backspace" || ks === "alt-backspace") {
     const b = wordBack(v, at);
     if (b < at && killFn) killFn(v.slice(b, at));
@@ -372,8 +409,8 @@ export function editLine(v, at, e, pasteFn, killFn = null, yankFn = null, multiL
     const t = multiLine ? raw.replace(/\r\n?/g, "\n").replace(/\n+$/, "") : raw.replace(/[\r\n]+/g, " ");
     return t ? { value: v.slice(0, at) + t + v.slice(at), at: at + t.length } : { value: v, at };
   }
-  if (ks === "left") return { value: v, at: Math.max(0, at - 1) };
-  if (ks === "right" || ks === "ctrl-f") return { value: v, at: Math.min(v.length, at + 1) };
+  if (ks === "left") return { value: v, at: prevCodePointIdx(v, at) };
+  if (ks === "right" || ks === "ctrl-f") return { value: v, at: nextCodePointIdx(v, at) };
   if (ks === "ctrl-left") return { value: v, at: wordBack(v, at) };
   if (ks === "ctrl-right") return { value: v, at: wordFwd(v, at) };
   if (ks === "home" || ks === "ctrl-a") return { value: v, at: lc ? lc.lineStart : 0 };

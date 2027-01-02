@@ -108,7 +108,16 @@ pub struct PipeStage {
     pub edited: bool,
     pub diff_added: usize,
     pub diff_removed: usize,
-    pub cached_render: Option<(String, Arc<VisualBody>, usize)>,
+    pub cached_render: Option<(Arc<VisualBody>, usize)>,
+}
+
+impl PipeStage {
+    pub fn to_source(&self) -> PipeSource {
+        match &self.spool_path {
+            Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
+            _ => PipeSource::InMem(self.output.clone()),
+        }
+    }
 }
 
 /// Shared rolling RAM tail (`<= MAX_OUTPUT_BYTES`) + bounded disk spooler (`<= MAX_SPOOL_BYTES`).
@@ -123,9 +132,17 @@ pub struct SpoolBuffer {
     pub spool_path: Option<std::path::PathBuf>,
     pub spool_file: Option<std::fs::File>,
     pub spool_bytes: usize,
+    pub spool_failed: bool,
 }
 
 impl SpoolBuffer {
+    pub fn to_source(&self) -> PipeSource {
+        match &self.spool_path {
+            Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
+            _ => PipeSource::InMem(self.output.clone()),
+        }
+    }
+
     pub fn push_bytes<F>(&mut self, data: &[u8], make_path: F)
     where
         F: FnOnce() -> std::path::PathBuf,
@@ -139,37 +156,30 @@ impl SpoolBuffer {
         if self.spool_path.is_some() || self.output.len().saturating_add(n) > MAX_OUTPUT_BYTES {
             self.append_spool(data, make_path);
         }
-        if self.output.len() >= MAX_OUTPUT_BYTES {
+        if n >= MAX_OUTPUT_BYTES {
             self.truncated = true;
-            let drop_n = n.min(self.output.len() / 2).max(1);
+            let raw_tail = &data[n - MAX_OUTPUT_BYTES..];
+            let skip = crate::ansi::safe_tail_drop_len(raw_tail, 1).min(raw_tail.len());
+            self.output.clear();
+            self.output.extend_from_slice(&raw_tail[skip..]);
+            return;
+        }
+        if self.output.len().saturating_add(n) > MAX_OUTPUT_BYTES {
+            self.truncated = true;
+            let need = self.output.len().saturating_add(n) - MAX_OUTPUT_BYTES;
+            // Amortize memmove on continuous streaming by draining at least 64 KiB when full
+            let drop_n = need.max(64 * 1024).min(self.output.len());
             let aligned = crate::ansi::safe_tail_drop_len(&self.output, drop_n);
             self.output.drain(..aligned);
         }
-        let room = MAX_OUTPUT_BYTES.saturating_sub(self.output.len());
-        let take = n.min(room);
-        self.output.extend_from_slice(&data[..take]);
-        if take < n {
-            self.truncated = true;
-            if n >= MAX_OUTPUT_BYTES {
-                let raw_tail = &data[n - MAX_OUTPUT_BYTES..];
-                let skip = crate::ansi::safe_tail_drop_len(raw_tail, 1).min(raw_tail.len());
-                self.output.clear();
-                self.output.extend_from_slice(&raw_tail[skip..]);
-            } else {
-                let extra = n - take;
-                let drain_n = extra.min(self.output.len());
-                let aligned = crate::ansi::safe_tail_drop_len(&self.output, drain_n);
-                self.output.drain(..aligned);
-                self.output.extend_from_slice(&data[take..]);
-            }
-        }
+        self.output.extend_from_slice(data);
     }
 
     fn append_spool<F>(&mut self, data: &[u8], make_path: F)
     where
         F: FnOnce() -> std::path::PathBuf,
     {
-        if self.spool_bytes >= MAX_SPOOL_BYTES || data.is_empty() {
+        if self.spool_failed || self.spool_bytes >= MAX_SPOOL_BYTES || data.is_empty() {
             return;
         }
         use std::io::Write;
@@ -177,6 +187,7 @@ impl SpoolBuffer {
             let p = make_path();
             if let Some(dir) = p.parent() {
                 if std::fs::create_dir_all(dir).is_err() {
+                    self.spool_failed = true;
                     return;
                 }
                 #[cfg(unix)]
@@ -191,6 +202,7 @@ impl SpoolBuffer {
                 .truncate(true)
                 .open(&p)
             else {
+                self.spool_failed = true;
                 return;
             };
             #[cfg(unix)]
@@ -201,6 +213,7 @@ impl SpoolBuffer {
             let init_take = self.output.len().min(MAX_SPOOL_BYTES);
             if f.write_all(&self.output[..init_take]).is_err() {
                 let _ = std::fs::remove_file(&p);
+                self.spool_failed = true;
                 return;
             }
             self.spool_bytes = init_take;
@@ -215,6 +228,10 @@ impl SpoolBuffer {
         if let Some(f) = self.spool_file.as_mut() {
             if f.write_all(&data[..take]).is_ok() {
                 self.spool_bytes += take;
+            } else {
+                // Stop retrying disk writes on ENOSPC/EIO so spool never develops mid-stream gaps
+                self.spool_failed = true;
+                self.spool_file = None;
             }
         }
     }
@@ -244,7 +261,7 @@ pub struct TermBlock {
     pub buf: SpoolBuffer,
     pub pipe_stages: Vec<PipeStage>,
     pub pipe_idx: usize,
-    pub cached_render: Option<(String, Arc<VisualBody>, usize)>,
+    pub cached_render: Option<(Arc<VisualBody>, usize)>,
     pub accent: &'static str,
     pub procs: Vec<BlockProc>,
     pub mutated: Vec<BlockFile>,
@@ -421,10 +438,6 @@ pub fn shell_spool_dir() -> std::path::PathBuf {
     shell_runtime_dir().join("spool")
 }
 
-fn spool_dir() -> std::path::PathBuf {
-    shell_spool_dir()
-}
-
 fn remove_stage_spool(st: &PipeStage) {
     if let Some(p) = &st.spool_path {
         let _ = std::fs::remove_file(p);
@@ -566,11 +579,11 @@ impl BlocksStore {
 
     pub fn on_chunk(&mut self, terminal: &str, data: &[u8], now_ms: i64) {
         let st = self.ensure_term(terminal, now_ms);
-        let Some(b) = st.blocks.back_mut() else { return };
+        let Some(b) = st.blocks.back_mut().filter(|b| b.ended_ms.is_none()) else { return };
         b.cached_render = None;
         let bid = b.id;
-        b.buf.push_bytes(data, || spool_dir().join(format!("p{}-block-{bid}.log", std::process::id())));
-        st.seq += 1;
+        b.buf.push_bytes(data, || shell_spool_dir().join(format!("p{}-block-{bid}.log", std::process::id())));
+        st.seq = st.seq.saturating_add(1);
     }
 
     pub fn on_done(&mut self, terminal: &str, exit_code: i32, at_ms: i64) -> bool {
@@ -662,12 +675,6 @@ impl BlocksStore {
         out
     }
 
-    /// Fuzzy-search live session blocks + `~/.bash_history`, newest first.
-    pub fn search_history(&self, terminal: &str, query: &str, limit: usize) -> Vec<String> {
-        let live = self.live_history_cmds(terminal);
-        search_history_with_live(live, query, limit)
-    }
-
     /// Return `(cwd, actual_stage, PipeSource)` for a specific stage (when
     /// `stage` is `Some(s)`) or the block's currently active stage (`None`).
     pub fn pipe_stage_source_at(&self, terminal: &str, block_id: u64, stage: Option<usize>) -> Option<(String, usize, PipeSource)> {
@@ -679,16 +686,9 @@ impl BlocksStore {
             None => b.pipe_idx.min(b.pipe_stages.len()),
         };
         let source = if idx > 0 {
-            let ps = &b.pipe_stages[idx - 1];
-            match &ps.spool_path {
-                Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
-                _ => PipeSource::InMem(ps.output.clone()),
-            }
+            b.pipe_stages[idx - 1].to_source()
         } else {
-            match &b.buf.spool_path {
-                Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
-                _ => PipeSource::InMem(b.buf.output.clone()),
-            }
+            b.buf.to_source()
         };
         Some((b.cwd.clone(), idx, source))
     }
@@ -700,8 +700,7 @@ impl BlocksStore {
         Some((cwd, source))
     }
 
-    /// Return `(cwd, ansi_stripped_bytes)` for the block's currently active stage
-    /// (Stage 0 = original output including full spool; Stage k = `pipe_stages[k - 1]`).
+    #[cfg(test)]
     pub fn pipe_stage_input(&self, terminal: &str, block_id: u64) -> Option<(String, Vec<u8>)> {
         let (cwd, source) = self.pipe_stage_source(terminal, block_id)?;
         let raw_owned = match source {
@@ -788,7 +787,7 @@ impl BlocksStore {
         out
     }
 
-    /// Return the tracked `total_lines` for the active pipe stage (or base block).
+    #[cfg(test)]
     pub fn pipe_stage_total_lines(&self, terminal: &str, block_id: u64) -> Option<usize> {
         let st = self.terms.get(terminal)?;
         let b = st.blocks.iter().find(|b| b.id == block_id)?;
@@ -810,10 +809,10 @@ impl BlocksStore {
         let b = st.blocks.iter_mut().find(|b| b.id == block_id)?;
         let total = b.pipe_stages.len();
         let cur = b.pipe_idx as i32;
-        let next = (cur + delta).clamp(0, total as i32) as usize;
+        let next = cur.saturating_add(delta).clamp(0, total as i32) as usize;
         if next != b.pipe_idx {
             b.pipe_idx = next;
-            st.seq += 1;
+            st.seq = st.seq.saturating_add(1);
         }
         Some((b.pipe_idx, total))
     }
@@ -870,33 +869,22 @@ impl BlocksStore {
             return None;
         }
         let cur_ps = &b.pipe_stages[b.pipe_idx - 1];
-        let cur_src = match &cur_ps.spool_path {
-            Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
-            _ => PipeSource::InMem(cur_ps.output.clone()),
-        };
+        let cur_src = cur_ps.to_source();
         let cur_label = if cur_ps.edited {
             format!("stage {} (edited)", b.pipe_idx)
         } else {
             format!("stage {} ({})", b.pipe_idx, cur_ps.cmd)
         };
         let (prev_src, prev_label) = if b.pipe_idx == 1 {
-            let src = match &b.buf.spool_path {
-                Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
-                _ => PipeSource::InMem(b.buf.output.clone()),
-            };
-            (src, "stage 0 (original)".to_string())
+            (b.buf.to_source(), "stage 0 (original)".to_string())
         } else {
             let prev_ps = &b.pipe_stages[b.pipe_idx - 2];
-            let src = match &prev_ps.spool_path {
-                Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
-                _ => PipeSource::InMem(prev_ps.output.clone()),
-            };
             let lbl = if prev_ps.edited {
                 format!("stage {} (edited)", b.pipe_idx - 1)
             } else {
                 format!("stage {} ({})", b.pipe_idx - 1, prev_ps.cmd)
             };
-            (src, lbl)
+            (prev_ps.to_source(), lbl)
         };
         Some((prev_src, cur_src, prev_label, cur_label))
     }
@@ -909,22 +897,12 @@ impl BlocksStore {
         let b = st.blocks.iter().find(|b| b.id == block_id)?;
         let running = b.ended_ms.is_none();
         if b.pipe_idx > 0 && b.pipe_idx <= b.pipe_stages.len() {
-            let ps = &b.pipe_stages[b.pipe_idx - 1];
-            let source = match &ps.spool_path {
-                Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
-                _ => PipeSource::InMem(ps.output.clone()),
-            };
-            return Some((String::new(), source, false));
+            return Some((String::new(), b.pipe_stages[b.pipe_idx - 1].to_source(), false));
         }
-        let source = match &b.buf.spool_path {
-            Some(p) if p.exists() => PipeSource::SpoolFile(p.clone()),
-            _ => PipeSource::InMem(b.buf.output.clone()),
-        };
-        Some((String::new(), source, running))
+        Some((String::new(), b.buf.to_source(), running))
     }
 
-    /// Export full stripped output of a single block (or its active pipe stage) for opening in `$EDITOR`.
-    /// When huge output was spooled to disk, exports the complete spooled log.
+    #[cfg(test)]
     pub fn export_block_output(&self, terminal: &str, block_id: u64) -> Option<(String, bool)> {
         let (header, source, running) = self.export_block_source(terminal, block_id)?;
         let raw = match source {
@@ -948,7 +926,12 @@ impl BlocksStore {
                 continue;
             }
             let pid = b.procs.iter().rev().find(|p| p.running).map(|p| p.pid);
-            let tail_start = b.buf.output.len().saturating_sub(2048);
+            let raw_start = b.buf.output.len().saturating_sub(2048);
+            let tail_start = if raw_start > 0 {
+                crate::ansi::safe_tail_drop_len(&b.buf.output, raw_start)
+            } else {
+                0
+            };
             let plain = crate::ansi::strip_ansi(&b.buf.output[tail_start..]);
             let line = plain
                 .lines()
@@ -982,12 +965,17 @@ impl BlocksStore {
         if b.ended_ms.is_some_and(|e| now_ms - e > 2_000) {
             return;
         }
+        let mut mutated = false;
         if let Some(existing) = b.refused.iter_mut().find(|r| r.path == path && r.errno == errno) {
-            existing.count += 1;
+            existing.count = existing.count.saturating_add(1);
+            mutated = true;
         } else if b.refused.len() < MAX_ITEMS_PER_BLOCK {
             b.refused.push(BlockRefusal { path: path.to_string(), op, errno, code: errno_name(errno), count: 1 });
+            mutated = true;
         }
-        st.seq += 1;
+        if mutated {
+            st.seq = st.seq.saturating_add(1);
+        }
     }
 
     pub fn attach_file(&mut self, terminal: &str, path: &str, did: &str, size_delta: Option<i64>, now_ms: i64) {
@@ -997,18 +985,25 @@ impl BlocksStore {
             return;
         }
         if did == "read" {
-            b.read_count += 1;
+            b.read_count = b.read_count.saturating_add(1);
             return;
         }
+        let mut mutated = false;
         if let Some(existing) = b.mutated.iter_mut().find(|f| f.path == path) {
-            existing.did = did.to_string();
-            if size_delta.is_some() {
-                existing.size_delta = size_delta;
+            if existing.did != did || (size_delta.is_some() && existing.size_delta != size_delta) {
+                existing.did = did.to_string();
+                if size_delta.is_some() {
+                    existing.size_delta = size_delta;
+                }
+                mutated = true;
             }
         } else if b.mutated.len() < MAX_ITEMS_PER_BLOCK {
             b.mutated.push(BlockFile { path: path.to_string(), did: did.to_string(), size_delta });
+            mutated = true;
         }
-        st.seq += 1;
+        if mutated {
+            st.seq = st.seq.saturating_add(1);
+        }
     }
 
     pub fn attach_proc(&mut self, terminal: &str, proc_info: BlockProc, now_ms: i64) {
@@ -1017,12 +1012,17 @@ impl BlocksStore {
         if b.ended_ms.is_some_and(|e| now_ms - e > 2_000) {
             return;
         }
+        let mut mutated = false;
         if let Some(existing) = b.procs.iter_mut().find(|p| p.pid == proc_info.pid && p.start_ms == proc_info.start_ms) {
             *existing = proc_info;
+            mutated = true;
         } else if b.procs.len() < MAX_ITEMS_PER_BLOCK {
             b.procs.push(proc_info);
+            mutated = true;
         }
-        st.seq += 1;
+        if mutated {
+            st.seq = st.seq.saturating_add(1);
+        }
     }
 
     pub fn attach_net(&mut self, terminal: &str, net: BlockNet, now_ms: i64) {
@@ -1101,40 +1101,23 @@ impl BlocksStore {
             let has_stage = b.pipe_idx > 0 && b.pipe_idx <= b.pipe_stages.len();
             let (body, body_total_lines) = if has_stage {
                 let ps = &mut b.pipe_stages[b.pipe_idx - 1];
-                if let Some((ctab, cbody, clines)) = &ps.cached_render {
-                    if ctab == tab {
-                        (Arc::clone(cbody), *clines)
-                    } else {
-                        let (bd, tl) = build_body_counted(&b.cmd, &b.cwd, &ps.output, tab, max_lines);
-                        let arc = Arc::new(bd);
-                        ps.cached_render = Some((tab.to_string(), Arc::clone(&arc), tl));
-                        (arc, tl)
-                    }
+                if let Some((cbody, clines)) = &ps.cached_render {
+                    (Arc::clone(cbody), *clines)
                 } else {
-                    let (bd, tl) = build_body_counted(&b.cmd, &b.cwd, &ps.output, tab, max_lines);
+                    let (bd, tl) = build_body_counted(&ps.output, max_lines);
                     let arc = Arc::new(bd);
-                    ps.cached_render = Some((tab.to_string(), Arc::clone(&arc), tl));
+                    ps.cached_render = Some((Arc::clone(&arc), tl));
                     (arc, tl)
                 }
-            } else if !running {
-                if let Some((ctab, cbody, clines)) = &b.cached_render {
-                    if ctab == tab {
-                        (Arc::clone(cbody), *clines)
-                    } else {
-                        let (bd, tl) = build_body_counted(&b.cmd, &b.cwd, &b.buf.output, tab, max_lines);
-                        let arc = Arc::new(bd);
-                        b.cached_render = Some((tab.to_string(), Arc::clone(&arc), tl));
-                        (arc, tl)
-                    }
-                } else {
-                    let (bd, tl) = build_body_counted(&b.cmd, &b.cwd, &b.buf.output, tab, max_lines);
-                    let arc = Arc::new(bd);
-                    b.cached_render = Some((tab.to_string(), Arc::clone(&arc), tl));
-                    (arc, tl)
-                }
+            } else if let Some((cbody, clines)) = &b.cached_render {
+                (Arc::clone(cbody), *clines)
             } else {
-                let (bd, tl) = build_body_counted(&b.cmd, &b.cwd, &b.buf.output, tab, max_lines);
-                (Arc::new(bd), tl)
+                // Safe to cache for BOTH running and finished blocks because `on_chunk`
+                // and `on_done` immediately invalidate `b.cached_render = None`.
+                let (bd, tl) = build_body_counted(&b.buf.output, max_lines);
+                let arc = Arc::new(bd);
+                b.cached_render = Some((Arc::clone(&arc), tl));
+                (arc, tl)
             };
             let active_ps = has_stage.then(|| &b.pipe_stages[b.pipe_idx - 1]);
             let prim = b.procs.iter().find(|p| p.running).or_else(|| b.procs.first());
@@ -1277,63 +1260,11 @@ fn is_subseq(needle: &str, haystack: &str) -> bool {
     true
 }
 
-/// Fuzzy-search pre-collected live terminal commands + bounded tail (<= 2 MiB)
-/// of `$HISTFILE` / `~/.bash_history`, safe to invoke off the event loop.
-pub fn search_history_with_live(live_cmds: Vec<String>, query: &str, limit: usize) -> Vec<String> {
-    use std::io::{Read, Seek, SeekFrom};
-    const MAX_HIST_READ_BYTES: u64 = 2 * 1024 * 1024;
-
+fn score_history(all: Vec<String>, query: &str, limit: usize) -> Vec<String> {
     let cap = limit.clamp(1, 200);
-    let mut seen = std::collections::HashSet::<String>::new();
-    let mut all: Vec<String> = Vec::new();
-
-    for c in live_cmds {
-        let t = c.trim();
-        if !t.is_empty() && seen.insert(t.to_string()) {
-            all.push(t.to_string());
-        }
-    }
-
-    let hist_path = std::env::var_os("HISTFILE")
-        .filter(|v| !v.is_empty())
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".bash_history")));
-    if let Some(path) = hist_path {
-        if let Ok(mut f) = std::fs::File::open(&path) {
-            let len = f.metadata().map(|m| m.len()).unwrap_or(0);
-            let seeked = len > MAX_HIST_READ_BYTES;
-            if seeked {
-                let _ = f.seek(SeekFrom::Start(len - MAX_HIST_READ_BYTES));
-            }
-            let mut bytes = Vec::with_capacity((len.min(MAX_HIST_READ_BYTES)) as usize);
-            if f.take(MAX_HIST_READ_BYTES).read_to_end(&mut bytes).is_ok() {
-                let slice = if seeked {
-                    bytes.iter().position(|&b| b == b'\n').map(|p| &bytes[p + 1..]).unwrap_or(&bytes)
-                } else {
-                    bytes.as_slice()
-                };
-                let text = String::from_utf8_lossy(slice);
-                for line in text.lines().rev() {
-                    let t = line.trim();
-                    let is_bash_ts = t.starts_with('#') && t.len() > 1 && t[1..].bytes().all(|b| b.is_ascii_digit());
-                    if t.is_empty() || is_bash_ts {
-                        continue;
-                    }
-                    if seen.insert(t.to_string()) {
-                        all.push(t.to_string());
-                        if all.len() >= 4000 {
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     let q = query.trim().to_lowercase();
     if q.is_empty() {
-        all.truncate(cap);
-        return all;
+        return all.into_iter().take(cap).collect();
     }
     let tokens: Vec<&str> = q.split_whitespace().collect();
     let mut scored: Vec<(i32, usize, String)> = Vec::new();
@@ -1359,6 +1290,124 @@ pub fn search_history_with_live(live_cmds: Vec<String>, query: &str, limit: usiz
     }
     scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     scored.into_iter().take(cap).map(|(_, _, c)| c).collect()
+}
+
+/// Pure in-memory fuzzy history search (zero disk I/O — safe fallback when I/O workers are saturated).
+pub fn search_history_live_only(live_cmds: Vec<String>, query: &str, limit: usize) -> Vec<String> {
+    let mut seen = std::collections::HashSet::<String>::new();
+    let mut all = Vec::new();
+    for c in live_cmds {
+        let t = c.trim();
+        if !t.is_empty() && seen.insert(t.to_string()) {
+            all.push(t.to_string());
+        }
+    }
+    score_history(all, query, limit)
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct HistFileStamp {
+    path: std::path::PathBuf,
+    ino: u64,
+    len: u64,
+    mtime_sec: i64,
+    mtime_nsec: u32,
+}
+
+fn load_histfile_cached() -> Vec<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    use std::sync::{Mutex, OnceLock};
+    const MAX_HIST_READ_BYTES: u64 = 2 * 1024 * 1024;
+    type HistFileCache = Mutex<Option<(HistFileStamp, Vec<String>)>>;
+    static CACHE: OnceLock<HistFileCache> = OnceLock::new();
+
+    let Some(path) = std::env::var_os("HISTFILE")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".bash_history")))
+    else {
+        return Vec::new();
+    };
+    let Ok(meta) = std::fs::metadata(&path) else {
+        return Vec::new();
+    };
+    #[cfg(unix)]
+    let (ino, mtime_sec, mtime_nsec) = {
+        use std::os::unix::fs::MetadataExt;
+        (meta.ino(), meta.mtime(), meta.mtime_nsec() as u32)
+    };
+    #[cfg(not(unix))]
+    let (ino, mtime_sec, mtime_nsec) = {
+        let d = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).unwrap_or_default();
+        (0, d.as_secs() as i64, d.subsec_nanos())
+    };
+    let stamp = HistFileStamp { path: path.clone(), ino, len: meta.len(), mtime_sec, mtime_nsec };
+    let lock = CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(g) = lock.lock() {
+        if let Some((ref st, ref lines)) = *g {
+            if *st == stamp {
+                return lines.clone();
+            }
+        }
+    }
+
+    let mut parsed = Vec::new();
+    let mut seen = std::collections::HashSet::<String>::new();
+    if let Ok(mut f) = std::fs::File::open(&path) {
+        let len = meta.len();
+        let seeked = len > MAX_HIST_READ_BYTES;
+        if seeked {
+            let _ = f.seek(SeekFrom::Start(len - MAX_HIST_READ_BYTES));
+        }
+        let mut bytes = Vec::with_capacity((len.min(MAX_HIST_READ_BYTES)) as usize);
+        if f.take(MAX_HIST_READ_BYTES).read_to_end(&mut bytes).is_ok() {
+            let slice = if seeked {
+                bytes.iter().position(|&b| b == b'\n').map(|p| &bytes[p + 1..]).unwrap_or(&bytes)
+            } else {
+                bytes.as_slice()
+            };
+            let text = String::from_utf8_lossy(slice);
+            for line in text.lines().rev() {
+                let t = line.trim();
+                let is_bash_ts = t.starts_with('#') && t.len() > 1 && t[1..].bytes().all(|b| b.is_ascii_digit());
+                if t.is_empty() || is_bash_ts {
+                    continue;
+                }
+                if seen.insert(t.to_string()) {
+                    parsed.push(t.to_string());
+                    if parsed.len() >= 4000 {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    if let Ok(mut g) = lock.lock() {
+        *g = Some((stamp, parsed.clone()));
+    }
+    parsed
+}
+
+/// Fuzzy-search pre-collected live terminal commands + cached bounded tail (<= 2 MiB)
+/// of `$HISTFILE` / `~/.bash_history`, safe to invoke off the event loop.
+pub fn search_history_with_live(live_cmds: Vec<String>, query: &str, limit: usize) -> Vec<String> {
+    let mut seen = std::collections::HashSet::<String>::new();
+    let mut all: Vec<String> = Vec::new();
+    for c in live_cmds {
+        let t = c.trim();
+        if !t.is_empty() && seen.insert(t.to_string()) {
+            all.push(t.to_string());
+        }
+    }
+    for line in load_histfile_cached() {
+        if seen.insert(line.clone()) {
+            all.push(line);
+            if all.len() >= 4000 {
+                break;
+            }
+        }
+    }
+    score_history(all, query, limit)
 }
 
 /// Fast fuzzy file search under `cwd` for `Ctrl+T` (`fzf-file-widget` equivalent).
@@ -1396,11 +1445,28 @@ pub fn search_files(cwd: &str, query: &str, limit: usize) -> Vec<String> {
                 });
             }
         }
+        let kill_group = |p: i32| {
+            #[cfg(unix)]
+            {
+                extern "C" {
+                    fn killpg(pgrp: i32, sig: i32) -> i32;
+                }
+                unsafe {
+                    killpg(p, 9);
+                }
+            }
+        };
+
         let mut child = cmd.spawn().ok()?;
         let pgid = child.id() as i32;
-        let stdout = child.stdout.take()?;
+        let Some(stdout) = child.stdout.take() else {
+            kill_group(pgid);
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        };
         let (tx, rx) = mpsc::channel::<(Vec<String>, bool)>();
-        let reader_handle = std::thread::Builder::new()
+        let reader_handle = match std::thread::Builder::new()
             .name("comet-files-read".into())
             .spawn(move || {
                 let mut br = BufReader::with_capacity(64 * 1024, stdout);
@@ -1426,18 +1492,13 @@ pub fn search_files(cwd: &str, query: &str, limit: usize) -> Vec<String> {
                     }
                 }
                 let _ = tx.send((items, capped));
-            })
-            .ok()?;
-
-        let kill_group = |p: i32| {
-            #[cfg(unix)]
-            {
-                extern "C" {
-                    fn killpg(pgrp: i32, sig: i32) -> i32;
-                }
-                unsafe {
-                    killpg(p, 9);
-                }
+            }) {
+            Ok(h) => h,
+            Err(_) => {
+                kill_group(pgid);
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
             }
         };
 
@@ -1914,5 +1975,49 @@ mod tests {
             res.iter().any(|p| p.contains("zzz_good_target.txt")),
             "search_files must not abort on non-UTF-8 filename: got {res:?}"
         );
+    }
+
+    #[test]
+    fn on_chunk_ignores_finished_blocks_and_step_pipe_handles_i32_extremes() {
+        let mut store = BlocksStore::new();
+        let (bid, _) = store.on_start("t-fin", "echo done".into(), "/tmp".into(), None, 10);
+        store.on_chunk("t-fin", b"first\n", 11);
+        store.on_done("t-fin", 0, 12);
+        let seq_after_done = store.seq_of("t-fin");
+        // Late/stray chunk after on_done must NEVER mutate the finished block!
+        store.on_chunk("t-fin", b"stray-after-done\n", 13);
+        assert_eq!(store.seq_of("t-fin"), seq_after_done);
+        let frame = store.render_view("t-fin", false, 1200, 600, 0, &HashMap::new(), 15);
+        assert_eq!(frame.blocks[0].total_bytes, 6);
+
+        // step_pipe_stage must not overflow on i32::MAX / i32::MIN
+        let s1 = PipeStage {
+            cmd: "cat".into(),
+            output: b"first\n".to_vec(),
+            exit_code: 0,
+            duration_ms: 1,
+            truncated: false,
+            total_bytes: 6,
+            total_lines: 1,
+            spool_path: None,
+            edited: false,
+            diff_added: 0,
+            diff_removed: 0,
+            cached_render: None,
+        };
+        assert_eq!(store.push_pipe_stage("t-fin", bid, s1, None, None, 20), Ok((1, 1)));
+        assert_eq!(store.step_pipe_stage("t-fin", bid, i32::MAX, 21), Some((1, 1)));
+        assert_eq!(store.step_pipe_stage("t-fin", bid, i32::MIN, 22), Some((0, 1)));
+
+        // Running block renders use cached_render and invalidate cleanly on_chunk
+        store.on_start("t-run", "tail -f".into(), "/tmp".into(), None, 30);
+        store.on_chunk("t-run", b"line1\n", 31);
+        let f1 = store.render_view("t-run", false, 1200, 600, 0, &HashMap::new(), 32);
+        assert!(store.terms["t-run"].blocks.back().unwrap().cached_render.is_some());
+        assert_eq!(f1.blocks.last().unwrap().total_lines, 1);
+        store.on_chunk("t-run", b"line2\n", 33);
+        assert!(store.terms["t-run"].blocks.back().unwrap().cached_render.is_none());
+        let f2 = store.render_view("t-run", false, 1200, 600, 0, &HashMap::new(), 34);
+        assert_eq!(f2.blocks.last().unwrap().total_lines, 2);
     }
 }
