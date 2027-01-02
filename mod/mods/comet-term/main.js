@@ -704,10 +704,7 @@ export default class CometTerm extends View {
       if (this.lastMode === "matrix") {
         try { run("layout.hide", { id: "ram-matrix" }); } catch (_) {}
         try { setShared(MATRIX_BAR_KEY, null); } catch (_) {}
-        try {
-          const nv = shared("matrix.nvim.state");
-          if (nv?.overlayId) closeOverlay(nv.overlayId);
-        } catch (_) {}
+        this.closeMatrixFloatingOverlays();
       }
       this.lastMode = null;
       this.syncHintBar();
@@ -805,6 +802,25 @@ export default class CometTerm extends View {
     cx.spawn(async c => this.pollTab(tid, isAgent, myGen, c));
   }
 
+  closeMatrixFloatingOverlays() {
+    try {
+      const nv = shared("matrix.nvim.state");
+      if (Array.isArray(nv?.overlayIds)) {
+        for (let i = 0; i < nv.overlayIds.length; i++) {
+          if (nv.overlayIds[i]) {
+            try { closeOverlay(nv.overlayIds[i]); } catch (_) {}
+          }
+        }
+      } else if (nv?.overlayId) {
+        try { closeOverlay(nv.overlayId); } catch (_) {}
+      }
+      const rp = shared("matrix.runpty.state");
+      if (rp?.overlayId) {
+        try { closeOverlay(rp.overlayId); } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
   syncLayout(target, frame, cx = null) {
     if (this.standalone) return;
     const classic = isClassicTerminal(target.terminal);
@@ -851,10 +867,7 @@ export default class CometTerm extends View {
         if (prevMode === "matrix") {
           run("layout.hide", { id: "ram-matrix" });
           try { setShared(MATRIX_BAR_KEY, null); } catch (_) {}
-          try {
-            const nv = shared("matrix.nvim.state");
-            if (nv?.overlayId) closeOverlay(nv.overlayId);
-          } catch (_) {}
+          this.closeMatrixFloatingOverlays();
         }
         run("layout.show", { id: "ram-comet-blocks" });
         run("layout.resize", { id: "ram-comet-blocks", weight: 1 });
@@ -871,10 +884,7 @@ export default class CometTerm extends View {
         if (prevMode === "matrix") {
           run("layout.hide", { id: "ram-matrix" });
           try { setShared(MATRIX_BAR_KEY, null); } catch (_) {}
-          try {
-            const nv = shared("matrix.nvim.state");
-            if (nv?.overlayId) closeOverlay(nv.overlayId);
-          } catch (_) {}
+          this.closeMatrixFloatingOverlays();
         }
         if (prevMode !== "tui") {
           run("layout.hide", { id: "ram-comet-blocks" });
@@ -886,10 +896,7 @@ export default class CometTerm extends View {
         if (prevMode === "matrix") {
           run("layout.hide", { id: "ram-matrix" });
           try { setShared(MATRIX_BAR_KEY, null); } catch (_) {}
-          try {
-            const nv = shared("matrix.nvim.state");
-            if (nv?.overlayId) closeOverlay(nv.overlayId);
-          } catch (_) {}
+          this.closeMatrixFloatingOverlays();
         }
         run("layout.show", { id: "ram-comet-blocks" });
         run("layout.resize", { id: "ram-comet-blocks", px: 224 });
